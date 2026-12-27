@@ -146,7 +146,9 @@ pub fn meter_row(
 /// visible rather than only stated.
 pub fn space_meter(space: SpaceInfo, reclaiming: u64, cx: &App) -> Div {
     let theme = cx.omarchy();
-    let (headline, label) = space.headline();
+    let (headline, measure) = space.headline();
+    // "free" / "available", the word after the figure.
+    let label = crate::i18n::t(measure);
     let total = space.total.max(1);
     let projected = space.after_removing(reclaiming);
     let used_now = space.used() as f32 / total as f32;
@@ -158,17 +160,23 @@ pub fn space_meter(space: SpaceInfo, reclaiming: u64, cx: &App) -> Div {
         .min(gained);
 
     let label = if reclaiming > 0 {
-        format!(
+        crate::i18n::tf(
             "{} {label} · {} free after removing {}",
-            human_bytes(headline),
-            human_bytes(projected.available),
-            human_bytes(reclaiming)
+            &[
+                &(human_bytes(headline)),
+                &(label),
+                &(human_bytes(projected.available)),
+                &(human_bytes(reclaiming)),
+            ],
         )
     } else {
-        format!(
+        crate::i18n::tf(
             "{} {label} of {}",
-            human_bytes(headline),
-            human_bytes(space.total)
+            &[
+                &(human_bytes(headline)),
+                &(label),
+                &(human_bytes(space.total)),
+            ],
         )
     };
 
@@ -413,13 +421,13 @@ pub fn ago(now: i64, then: i64) -> String {
     let seconds = (now - then).max(0);
     let plural = |count: i64, unit: &str| {
         if count == 1 {
-            format!("1 {unit} ago")
+            crate::i18n::tf("1 {unit} ago", &[&(unit)])
         } else {
-            format!("{count} {unit}s ago")
+            crate::i18n::tf("{count} {unit}s ago", &[&(count), &(unit)])
         }
     };
     match seconds {
-        0..60 => "just now".to_string(),
+        0..60 => crate::i18n::t("just now").to_string(),
         60..3_600 => plural(seconds / 60, "minute"),
         3_600..86_400 => plural(seconds / 3_600, "hour"),
         86_400..5_184_000 => plural(seconds / 86_400, "day"),

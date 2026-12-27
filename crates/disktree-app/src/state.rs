@@ -22,7 +22,7 @@ use disktree_core::scan::{
     Known, ScanHandle, ScanOptions, ScanSnapshot, ScanUpdate, stamp_arena_at,
 };
 use disktree_core::space::{
-    SpaceInfo, capacity_info, device_for, volume_root_for,
+    SpaceInfo, Volume, capacity_info, device_for, volume_root_for,
 };
 use disktree_core::tree::{Metric, Node, Tree, path_of};
 use disktree_core::treemap::{
@@ -301,6 +301,36 @@ mod ssh_hosts {
         hosts.retain(|existing| existing != host);
         hosts.len() != before
     }
+}
+
+/// The local drives the top bar offers: drive-letter roots only, in letter
+/// order. A folder a volume is mounted on and an unready drive stay in the
+/// `v` picker, and other platforms have no drive letters to switch here.
+fn local_drives() -> Vec<Volume> {
+    if !cfg!(windows) {
+        return Vec::new();
+    }
+    let mut drives: Vec<Volume> = disktree_core::space::volumes()
+        .into_iter()
+        // `C:\` has no parent; a folder a volume is mounted on has one.
+        .filter(|drive| drive.point.parent().is_none())
+        .collect();
+    drives.sort_by(|left, right| left.point.cmp(&right.point));
+    drives
+}
+
+/// The per-user directory the app keeps its preferences in, beside the SSH
+/// host list.
+pub fn config_dir() -> Option<PathBuf> {
+    ssh_hosts::default_path()
+        .and_then(|path| path.parent().map(Path::to_path_buf))
+}
+
+/// A volume's name in the top bar: `C:` for the drive root `C:\`; any
+/// other mount keeps its path without a trailing separator.
+pub fn drive_label(point: &Path) -> String {
+    let text = point.display().to_string();
+    text.trim_end_matches(['\\', '/']).to_string()
 }
 
 /// Which screen the app is showing.
@@ -1288,6 +1318,21 @@ pub struct Disktree {
     pub picker_path: Option<Entity<InputState>>,
     pub volumes: Vec<disktree_core::space::Volume>,
     pub volume_highlight: usize,
+    /// The top bar's drive menu, when open: the row the pointer or the
+    /// arrow keys are on, as an index into [`Self::drives`].
+    pub drive_menu: Option<usize>,
+    /// The pointer is on the drive button. A press there is the button's to
+    /// toggle, not a press outside the menu that closes it first.
+    pub drive_hover: bool,
+    /// The local drives the top bar offers, in letter order; read when the
+    /// menu opens, never at startup.
+    pub drives: Vec<Volume>,
+    /// The top bar's language menu, when open: the row the pointer or the
+    /// arrow keys are on, as an index into [`crate::i18n::Lang::ALL`].
+    pub lang_menu: Option<usize>,
+    /// The pointer is on the language button; a press there toggles the
+    /// menu instead of closing it as a press outside would.
+    pub lang_hover: bool,
     /// The side panel's width, in rem; dragged from its left edge.
     pub panel_rems: f32,
     pub scan_started: Option<Instant>,
@@ -1479,6 +1524,11 @@ impl Disktree {
             picker_path: None,
             volumes: Vec::new(),
             volume_highlight: 0,
+            drive_menu: None,
+            drive_hover: false,
+            drives: Vec::new(),
+            lang_menu: None,
+            lang_hover: false,
             panel_rems: PANEL_REMS,
             scan_started: None,
             scan_elapsed: None,
@@ -1877,7 +1927,7 @@ impl Disktree {
             let value = self.volumes_source.clone().unwrap_or_default();
             let host = cx.new(|cx| {
                 InputState::new(window, cx)
-                    .placeholder("SSH alias or user@host")
+                    .placeholder(crate::i18n::t("SSH alias or user@host"))
                     .default_value(value)
             });
             cx.subscribe(&host, |this, _, event, cx| {
@@ -2073,8 +2123,10 @@ impl Disktree {
             return;
         }
         if !self.picker_source_matches(cx) {
-            self.picker_error =
-                Some("Connect to the SSH host before scanning.".into());
+            self.picker_error = Some(
+                crate::i18n::t("Connect to the SSH host before scanning.")
+                    .into(),
+            );
             cx.notify();
             return;
         }
@@ -2084,8 +2136,9 @@ impl Disktree {
             path.is_absolute()
         };
         if !absolute {
-            self.picker_error =
-                Some("Enter an absolute directory path.".into());
+            self.picker_error = Some(
+                crate::i18n::t("Enter an absolute directory path.").into(),
+            );
             cx.notify();
             return;
         }
@@ -2093,8 +2146,10 @@ impl Disktree {
             match dunce::canonicalize(&path) {
                 Ok(root) if root.is_dir() => path = root,
                 _ => {
-                    self.picker_error =
-                        Some("Cannot open that local directory.".into());
+                    self.picker_error = Some(
+                        crate::i18n::t("Cannot open that local directory.")
+                            .into(),
+                    );
                     cx.notify();
                     return;
                 }
@@ -2153,6 +2208,166 @@ impl Disktree {
         };
         self.volume_highlight = next;
         cx.notify();
+    }
+
+    /// The drive the scan on screen belongs to: `C:` for `C:\`, or the
+    /// folder the volume is mounted on. `None` for a remote host, whose
+    /// drives are not this machine's and belong to the picker instead.
+    pub fn current_drive(&self) -> Option<PathBuf> {
+        if self.remote.is_some() {
+            return None;
+        }
+        self.disk_root
+            .clone()
+            .or_else(|| volume_root_for(&self.root_path))
+    }
+
+    /// Open or close the top bar's drive menu. Opening lists the local
+    /// drives then — a volume query and the free space of each — rather
+    /// than at startup, and starts the highlight on the drive on screen.
+    pub fn toggle_drive_menu(&mut self, cx: &mut Context<'_, Self>) {
+        if self.drive_menu.is_some() {
+            self.drive_menu = None;
+            cx.notify();
+            return;
+        }
+        if !cfg!(windows) || self.remote.is_some() || !self.can_start_over() {
+            return;
+        }
+        self.drives = local_drives();
+        let current = self.current_drive();
+        let at = self
+            .drives
+            .iter()
+            .position(|drive| Some(drive.point.as_path()) == current.as_deref())
+            .unwrap_or(0);
+        self.drive_menu = Some(at);
+        cx.notify();
+    }
+
+    /// Switch the scan to a drive picked in the top bar menu: the whole
+    /// drive becomes the root, as the picker's "Scan selected root" does.
+    pub fn choose_drive(&mut self, point: PathBuf, cx: &mut Context<'_, Self>) {
+        self.drive_menu = None;
+        if self.remote.is_some() || !self.can_start_over() {
+            return;
+        }
+        if point == self.root_path {
+            cx.notify();
+            return;
+        }
+        if !point.is_dir() {
+            self.notice = Some((
+                crate::i18n::tf(
+                    crate::i18n::t("{} is not available"),
+                    &[&drive_label(&point)],
+                ),
+                Status::Warning,
+            ));
+            cx.notify();
+            return;
+        }
+        self.awaiting_root = false;
+        self.set_root(point, cx);
+    }
+
+    /// Keys while the drive menu is open: it owns the arrows, Home/End,
+    /// Enter and Escape; any other key closes it before acting.
+    fn on_drive_key(&mut self, key: &str, cx: &mut Context<'_, Self>) -> bool {
+        let Some(highlighted) = self.drive_menu else {
+            return false;
+        };
+        let last = self.drives.len().saturating_sub(1);
+        match key {
+            "down" | "j" => {
+                self.drive_menu = Some((highlighted + 1).min(last));
+            }
+            "up" | "k" => {
+                self.drive_menu = Some(highlighted.saturating_sub(1));
+            }
+            "home" => self.drive_menu = Some(0),
+            "end" => self.drive_menu = Some(last),
+            "enter" | "space" => {
+                if let Some(drive) = self.drives.get(highlighted) {
+                    let point = drive.point.clone();
+                    self.choose_drive(point, cx);
+                } else {
+                    self.drive_menu = None;
+                }
+            }
+            "escape" => self.drive_menu = None,
+            _ => {
+                self.drive_menu = None;
+                cx.notify();
+                return false;
+            }
+        }
+        cx.notify();
+        true
+    }
+
+    /// Open or close the top bar's language menu, over the language in
+    /// force when it opens.
+    pub fn toggle_language_menu(&mut self, cx: &mut Context<'_, Self>) {
+        self.lang_menu = if self.lang_menu.is_some() {
+            None
+        } else {
+            let current = crate::i18n::lang();
+            crate::i18n::Lang::ALL
+                .iter()
+                .position(|lang| *lang == current)
+        };
+        cx.notify();
+    }
+
+    /// Pick a language in the menu: the interface changes at once, and the
+    /// choice is saved for next time.
+    pub fn choose_language(
+        &mut self,
+        lang: crate::i18n::Lang,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.lang_menu = None;
+        if lang != crate::i18n::lang() {
+            crate::i18n::apply(lang);
+        }
+        cx.notify();
+    }
+
+    /// Keys while the language menu is open: arrows and Home/End move,
+    /// Enter picks, Escape closes; any other key closes it first.
+    fn on_language_key(
+        &mut self,
+        key: &str,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let Some(highlighted) = self.lang_menu else {
+            return false;
+        };
+        let all = crate::i18n::Lang::ALL;
+        let last = all.len().saturating_sub(1);
+        match key {
+            "down" | "j" => {
+                self.lang_menu = Some((highlighted + 1).min(last));
+            }
+            "up" | "k" => {
+                self.lang_menu = Some(highlighted.saturating_sub(1));
+            }
+            "home" => self.lang_menu = Some(0),
+            "end" => self.lang_menu = Some(last),
+            "enter" | "space" => {
+                let lang = all.get(highlighted).copied().unwrap_or_default();
+                self.choose_language(lang, cx);
+            }
+            "escape" => self.lang_menu = None,
+            _ => {
+                self.lang_menu = None;
+                cx.notify();
+                return false;
+            }
+        }
+        cx.notify();
+        true
     }
 
     /// `g`: the whole disk. Widens when the disk is above the scanned root,
@@ -2378,6 +2593,7 @@ impl Disktree {
         policy: CachePolicy,
         cx: &mut Context<'_, Self>,
     ) {
+        self.drive_menu = None;
         if self.awaiting_root {
             self.open_volumes(cx);
             return;
@@ -2446,7 +2662,10 @@ impl Disktree {
                     self.options.metric,
                 );
                 self.freshness = Some(freshness);
-                self.device = Some(format!("{host} · read-only · cached"));
+                self.device = Some(crate::i18n::tf(
+                    "{host} · read-only · cached",
+                    &[&(host)],
+                ));
                 self.install_tree(tree, None, cx);
                 if is_fresh && !policy.force_refresh {
                     self.progress.finished = true;
@@ -2480,7 +2699,10 @@ impl Disktree {
                 Err(error) => {
                     if self.tree.is_some() {
                         self.notice = Some((
-                            format!("Refresh failed: {error}"),
+                            crate::i18n::tf(
+                                "Refresh failed: {error}",
+                                &[&(error)],
+                            ),
                             Status::Warning,
                         ));
                     } else {
@@ -2542,7 +2764,10 @@ impl Disktree {
         if self.remote_identity != identity && !self.marks.is_empty() {
             self.marks.clear();
             self.notice = Some((
-                "Remote identity changed; previous marks were cleared.".into(),
+                crate::i18n::t(
+                    "Remote identity changed; previous marks were cleared.",
+                )
+                .into(),
                 Status::Warning,
             ));
         }
@@ -2594,9 +2819,14 @@ impl Disktree {
                         .header
                         .helper_version
                         .as_deref()
-                        .map_or_else(String::new, |v| format!(" · v{v}"));
+                        .map_or_else(String::new, |v| {
+                            crate::i18n::tf(" · v{v}", &[&(v)])
+                        });
                     self.device = self.remote.as_ref().map(|host| {
-                        format!("{host}{ver} · read-only · live updating")
+                        crate::i18n::tf(
+                            "{host}{ver} · read-only · live updating",
+                            &[&(host), &(ver)],
+                        )
                     });
                     let stamped_stale =
                         Arc::new(stamp_arena_at(stale.tree.arena(), 1));
@@ -2664,9 +2894,14 @@ impl Disktree {
                             .header
                             .helper_version
                             .as_deref()
-                            .map_or_else(String::new, |v| format!(" · v{v}"));
+                            .map_or_else(String::new, |v| {
+                                crate::i18n::tf(" · v{v}", &[&(v)])
+                            });
                         self.device = self.remote.as_ref().map(|host| {
-                            format!("{host}{ver} · read-only · space at scan")
+                            crate::i18n::tf(
+                                "{host}{ver} · read-only · space at scan",
+                                &[&(host), &(ver)],
+                            )
                         });
                         let scanned_at = std::time::SystemTime::now()
                             .duration_since(std::time::UNIX_EPOCH)
@@ -2723,7 +2958,10 @@ impl Disktree {
                         );
                         if self.tree.is_some() {
                             self.notice = Some((
-                                format!("Refresh failed: {error}"),
+                                crate::i18n::tf(
+                                    "Refresh failed: {error}",
+                                    &[&(error)],
+                                ),
                                 Status::Warning,
                             ));
                         } else {
@@ -3915,7 +4153,7 @@ impl Disktree {
         };
         if crumbs.is_empty() {
             self.notice = Some((
-                "the scanned root cannot be removed; open a directory first"
+                crate::i18n::t("the scanned root cannot be removed; open a directory first")
                     .into(),
                 Status::Warning,
             ));
@@ -3944,7 +4182,7 @@ impl Disktree {
             && let Some(ancestor) = self.marked_ancestor(&target.path)
         {
             self.notice = Some((
-                format!(
+                crate::tf!(
                     "{} goes with the marked {}; unmark that to keep it",
                     self.display_path(&target.path),
                     self.display_path(&ancestor)
@@ -3969,7 +4207,7 @@ impl Disktree {
             }
             if !inside.is_empty() {
                 self.notice = Some((
-                    format!(
+                    crate::tf!(
                         "{} now covers {} mark{} inside it",
                         self.display_path(&path),
                         inside.len(),
@@ -4338,7 +4576,7 @@ impl Disktree {
             .into_iter()
             .map(|slot| Label {
                 text: slot.node.map_or_else(
-                    || format!("+{} more", slot.others),
+                    || crate::tf!("+{} more", slot.others),
                     |node| node.name().to_owned(),
                 ),
                 rect: slot.rect,
@@ -4683,7 +4921,10 @@ impl Disktree {
         }
         let plan = self.plan();
         if plan.is_empty() {
-            self.notice = Some(("nothing is marked".into(), Status::Warning));
+            self.notice = Some((
+                crate::i18n::t("nothing is marked").into(),
+                Status::Warning,
+            ));
             cx.notify();
             return;
         }
@@ -4691,7 +4932,7 @@ impl Disktree {
         // would stop a permanent delete halfway.
         if self.restarting {
             self.notice = Some((
-                "not while restarting as administrator".into(),
+                crate::i18n::t("not while restarting as administrator").into(),
                 Status::Warning,
             ));
             cx.notify();
@@ -4873,7 +5114,10 @@ impl Disktree {
             }
             find_machine::Effect::WarnNoMatches(needle) => {
                 self.notice = Some((
-                    format!("nothing here matches {needle}"),
+                    crate::i18n::tf(
+                        "nothing here matches {needle}",
+                        &[&(needle)],
+                    ),
                     Status::Warning,
                 ));
             }
@@ -5009,7 +5253,12 @@ impl Disktree {
 
     /// The directory a typed path names, or why it names none.
     fn typed_directory(&self, typed: &str) -> Result<PathBuf, String> {
-        let not_full = || format!("{typed} is not a full path: start from /");
+        let not_full = || {
+            crate::i18n::tf(
+                "{typed} is not a full path: start from /",
+                &[&(typed)],
+            )
+        };
         if self.remote.is_some() {
             // Another machine's path is never looked up here, where the
             // same path may be something else; the tree, or the scan over
@@ -5025,7 +5274,7 @@ impl Disktree {
         // Canonical, like a root from the command line, so the tree's own
         // paths and this one can be compared.
         let real = dunce::canonicalize(&path)
-            .map_err(|_| format!("{} cannot be read", path.display()))?;
+            .map_err(|_| crate::tf!("{} cannot be read", path.display()))?;
         if real.is_dir() {
             return Ok(real);
         }
@@ -5047,7 +5296,9 @@ impl Disktree {
             && !self.path_open
             && !self.find.is_editing()
             && !self.show_help
-            && self.crumb_menu.is_none();
+            && self.crumb_menu.is_none()
+            && self.drive_menu.is_none()
+            && self.lang_menu.is_none();
         if !quiet {
             return false;
         }
@@ -5096,7 +5347,7 @@ impl Disktree {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some("Scan".into()),
+            prompt: Some(crate::i18n::t("Scan").into()),
         });
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(paths))) = chosen.await else {
@@ -5137,7 +5388,10 @@ impl Disktree {
     fn save_export(&mut self, script: bool, cx: &mut Context<'_, Self>) {
         let plan = self.plan();
         if plan.is_empty() {
-            self.notice = Some(("nothing to save".into(), Status::Warning));
+            self.notice = Some((
+                crate::i18n::t("nothing to save").into(),
+                Status::Warning,
+            ));
             cx.notify();
             return;
         }
@@ -5161,15 +5415,25 @@ impl Disktree {
             };
             let notice = match std::fs::write(&path, list) {
                 Ok(()) => (
-                    format!(
+                    crate::i18n::tf(
                         "saved {count} {} to {}",
-                        if count == 1 { "path" } else { "paths" },
-                        path.display()
+                        &[
+                            &(count),
+                            &(crate::i18n::t(if count == 1 {
+                                "path"
+                            } else {
+                                "paths"
+                            })),
+                            &(path.display()),
+                        ],
                     ),
                     Status::Success,
                 ),
                 Err(error) => (
-                    format!("could not save {}: {error}", path.display()),
+                    crate::i18n::tf(
+                        "could not save {}: {error}",
+                        &[&(path.display()), &(error)],
+                    ),
                     Status::Error,
                 ),
             };
@@ -5198,12 +5462,15 @@ impl Disktree {
     pub fn copy_delete_script(&mut self, cx: &mut Context<'_, Self>) {
         let plan = self.plan();
         if plan.is_empty() {
-            self.notice = Some(("nothing to copy".into(), Status::Warning));
+            self.notice = Some((
+                crate::i18n::t("nothing to copy").into(),
+                Status::Warning,
+            ));
         } else {
             let script = self.delete_script(&plan.targets);
             cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(script));
             self.notice = Some((
-                "copied delete script; previews by default, checks host before deletion".into(),
+                crate::i18n::t("copied delete script; previews by default, checks host before deletion").into(),
                 Status::Success,
             ));
         }
@@ -5215,7 +5482,10 @@ impl Disktree {
     pub fn copy_agent_prompt(&mut self, cx: &mut Context<'_, Self>) {
         let plan = self.plan();
         if plan.is_empty() {
-            self.notice = Some(("nothing to copy".into(), Status::Warning));
+            self.notice = Some((
+                crate::i18n::t("nothing to copy").into(),
+                Status::Warning,
+            ));
             cx.notify();
             return;
         }
@@ -5245,21 +5515,28 @@ impl Disktree {
             )
         };
         if let Some(host) = &self.remote {
-            prompt = format!(
+            prompt = crate::i18n::tf(
                 "The scan is from remote SSH host {host} ({}), NOT this \
                  computer. All paths below belong to that server. Connect \
                  via SSH; verify the host and paths before acting. \
                  Free space is a snapshot, not live.\n\n{prompt}",
-                self.remote_platform
+                &[&(host), &(self.remote_platform), &(prompt)],
             );
         }
         cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(prompt));
         let count = plan.targets.len();
         self.notice = Some((
-            format!(
+            crate::i18n::tf(
                 "copied a prompt for your agent: {count} {}, {}",
-                if count == 1 { "path" } else { "paths" },
-                disktree_core::size::human_bytes(plan.bytes())
+                &[
+                    &(count),
+                    &(crate::i18n::t(if count == 1 {
+                        "path"
+                    } else {
+                        "paths"
+                    })),
+                    &(disktree_core::size::human_bytes(plan.bytes())),
+                ],
             ),
             Status::Success,
         ));
@@ -5302,7 +5579,7 @@ impl Disktree {
         // can't.
         let Ok(metadata) = std::fs::symlink_metadata(&path) else {
             self.notice = Some((
-                format!("{} is no longer on disk", self.display_path(&path)),
+                crate::tf!("{} is no longer on disk", self.display_path(&path)),
                 Status::Warning,
             ));
             cx.notify();
@@ -5363,6 +5640,14 @@ impl Disktree {
             return;
         }
 
+        if self.drive_menu.is_some() && self.on_drive_key(key, cx) {
+            return;
+        }
+
+        if self.lang_menu.is_some() && self.on_language_key(key, cx) {
+            return;
+        }
+
         if self.crumb_menu.is_some() && self.on_menu_key(key, cx) {
             return;
         }
@@ -5418,7 +5703,8 @@ impl Disktree {
                 {
                     run.cancel();
                     self.notice = Some((
-                        "stopping after the current item".into(),
+                        crate::i18n::t("stopping after the current item")
+                            .into(),
                         Status::Warning,
                     ));
                     cx.notify();
@@ -5529,7 +5815,7 @@ impl Disktree {
             "c" if !control => {
                 if self.marks.is_empty() {
                     self.notice = Some((
-                        "mark something first: space marks the selected tile"
+                        crate::i18n::t("mark something first: space marks the selected tile")
                             .into(),
                         Status::Warning,
                     ));
@@ -5791,30 +6077,36 @@ impl Disktree {
                 let stage = self.remote_progress.stage;
                 let (heading, why) = match intent {
                     ScanIntent::Refresh { forced: true, .. } => (
-                        format!("Rescanning {host}"),
-                        "Rescanning on request — keep browsing".into(),
+                        crate::i18n::tf("Rescanning {host}", &[&(host)]),
+                        crate::i18n::t("Rescanning on request — keep browsing")
+                            .into(),
                     ),
                     ScanIntent::Refresh { forced: false, .. } => (
-                        format!("Refreshing {host}"),
-                        "Updating stale cache — keep browsing".into(),
+                        crate::i18n::tf("Refreshing {host}", &[&(host)]),
+                        crate::i18n::t("Updating stale cache — keep browsing")
+                            .into(),
                     ),
                     ScanIntent::Widening { .. } => (
-                        format!("Expanding {host}"),
-                        "Reading parent folder — keep browsing".into(),
+                        crate::i18n::tf("Expanding {host}", &[&(host)]),
+                        crate::i18n::t("Reading parent folder — keep browsing")
+                            .into(),
                     ),
                     ScanIntent::Initial if has_tree => (
-                        format!("Updating {host}"),
-                        "Filling remaining folders — keep browsing".into(),
+                        crate::i18n::tf("Updating {host}", &[&(host)]),
+                        crate::i18n::t(
+                            "Filling remaining folders — keep browsing",
+                        )
+                        .into(),
                     ),
                     ScanIntent::Initial => (
-                        format!("Scanning {host}"),
+                        crate::i18n::tf("Scanning {host}", &[&(host)]),
                         if stage
                             == disktree_core::remote_progress::Stage::Indexing
                         {
-                            "Building initial index — preview is provisional"
+                            crate::i18n::t("Building initial index — preview is provisional")
                                 .into()
                         } else {
-                            stage.label().to_owned()
+                            crate::i18n::t(stage.label()).to_owned()
                         },
                     ),
                 };
@@ -5822,24 +6114,31 @@ impl Disktree {
             }
             ActiveScan::Local { intent, .. } => Some(match intent {
                 ScanIntent::Refresh { forced: true, .. } => (
-                    "Rescanning".into(),
-                    "Rescanning on request — keep browsing".into(),
+                    crate::i18n::t("Rescanning").into(),
+                    crate::i18n::t("Rescanning on request — keep browsing")
+                        .into(),
                 ),
                 ScanIntent::Refresh { forced: false, .. } => (
-                    "Refreshing cache".into(),
-                    "Updating folders >15m old — keep browsing".into(),
+                    crate::i18n::t("Refreshing cache").into(),
+                    crate::i18n::t("Updating folders >15m old — keep browsing")
+                        .into(),
                 ),
                 ScanIntent::Widening { .. } => (
-                    "Expanding scan".into(),
-                    "Reading parent folder — keep browsing".into(),
+                    crate::i18n::t("Expanding scan").into(),
+                    crate::i18n::t("Reading parent folder — keep browsing")
+                        .into(),
                 ),
                 ScanIntent::Initial if has_tree => (
-                    "Updating".into(),
-                    "Filling remaining folders — keep browsing".into(),
+                    crate::i18n::t("Updating").into(),
+                    crate::i18n::t("Filling remaining folders — keep browsing")
+                        .into(),
                 ),
                 ScanIntent::Initial => (
-                    "Scanning".into(),
-                    "Building initial index — preview is provisional".into(),
+                    crate::i18n::t("Scanning").into(),
+                    crate::i18n::t(
+                        "Building initial index — preview is provisional",
+                    )
+                    .into(),
                 ),
             }),
         }
@@ -6046,7 +6345,10 @@ impl Disktree {
                 Err(error) => {
                     this.restarting = false;
                     this.notice = Some((
-                        format!("still not an administrator: {error}"),
+                        crate::i18n::tf(
+                            "still not an administrator: {error}",
+                            &[&(error)],
+                        ),
                         Status::Warning,
                     ));
                     cx.notify();
@@ -6187,12 +6489,12 @@ impl Render for Disktree {
         // The titlebar names the directory on screen, however it got there:
         // a key, a click, a rescan or a folder chosen from the menu.
         let title = if self.awaiting_root {
-            "disktree · Choose a source".into()
+            crate::i18n::t("disktree · Choose a source").into()
         } else {
-            format!(
+            crate::tf!(
                 "disktree{} · {}",
                 self.remote.as_ref().map_or_else(String::new, |host| {
-                    format!(" · {host} · read-only")
+                    crate::i18n::tf(" · {host} · read-only", &[&(host)])
                 }),
                 self.display_path(&self.current_path())
             )

@@ -158,8 +158,11 @@ fn volumes_dialog(
         button_group(
             "source-tabs",
             vec![
-                ChoiceItem::new("source-local", "This computer"),
-                ChoiceItem::new("source-remote", "SSH remote"),
+                ChoiceItem::new(
+                    "source-local",
+                    crate::i18n::t("This computer"),
+                ),
+                ChoiceItem::new("source-remote", crate::i18n::t("SSH remote")),
             ],
             Some(usize::from(app.picker_remote_tab)),
             move |index, window, cx| {
@@ -204,14 +207,14 @@ fn volumes_dialog(
                         .gap(space::SM)
                         .p(space::MD)
                         .child(dialog_description(
-                            "Waiting for Tailscale SSH approval in your browser…",
+                            crate::i18n::t("Waiting for Tailscale SSH approval in your browser…"),
                             cx,
                         ))
                         .child(
                             div().flex().flex_row().child(
                                 button(
                                     "source-auth-link",
-                                    "Open login link",
+                                    crate::i18n::t("Open login link"),
                                     ButtonVariant::Outline,
                                     cx,
                                 )
@@ -222,16 +225,17 @@ fn volumes_dialog(
                         ),
                 );
             } else {
-                rows = rows.child(
-                    div()
-                        .p(space::MD)
-                        .child(dialog_description("Listing mounts…", cx)),
-                );
+                rows = rows.child(div().p(space::MD).child(
+                    dialog_description(crate::i18n::t("Listing mounts…"), cx),
+                ));
             }
         }
         crate::state::discovery_machine::Phase::Installing { host } => {
             rows = rows.child(div().p(space::MD).child(dialog_description(
-                format!("Installing disktree-cli on {host}…"),
+                crate::i18n::tf(
+                    "Installing disktree-cli on {host}…",
+                    &[&(host)],
+                ),
                 cx,
             )));
         }
@@ -241,7 +245,7 @@ fn volumes_dialog(
                 let host_name = app
                     .volumes_source
                     .clone()
-                    .unwrap_or_else(|| "the server".to_owned());
+                    .unwrap_or_else(|| crate::i18n::t("the server").to_owned());
                 let install_host = app.volumes_source.clone();
                 let install_cmd = cmd.clone();
                 let copy_cmd = cmd.clone();
@@ -252,9 +256,7 @@ fn volumes_dialog(
                         .gap(space::SM)
                         .p(space::MD)
                         .child(
-                            div().text_color(theme.foreground).child(format!(
-                                "disktree-cli is not installed on {host_name}."
-                            )),
+                            div().text_color(theme.foreground).child(crate::i18n::tf("disktree-cli is not installed on {host_name}.", &[&(host_name)])),
                         )
                         .child(
                             div()
@@ -274,7 +276,7 @@ fn volumes_dialog(
                                 .items_center()
                                 .gap(space::SM)
                                 .when_some(install_host, |row, host| {
-                                    let label = format!("Install on {host}");
+                                    let label = crate::i18n::tf("Install on {host}", &[&(host)]);
                                     let cmd = install_cmd.clone();
                                     row.child(
                                         button(
@@ -300,7 +302,7 @@ fn volumes_dialog(
                                 .child(
                                     button(
                                         "source-copy-install",
-                                        "Copy command",
+                                        crate::i18n::t("Copy command"),
                                         ButtonVariant::Outline,
                                         cx,
                                     )
@@ -316,7 +318,7 @@ fn volumes_dialog(
                                             );
                                             this.picker_error = None;
                                             this.notice = Some((
-                                                "Copied remote install command"
+                                                crate::i18n::t("Copied remote install command")
                                                     .into(),
                                                 gpui_omarchy::Status::Success,
                                             ));
@@ -340,7 +342,7 @@ fn volumes_dialog(
             if app.volumes.is_empty() =>
         {
             rows = rows.child(div().p(space::MD).child(dialog_description(
-                "No mounts listed. Enter a folder path below.",
+                crate::i18n::t("No mounts listed. Enter a folder path below."),
                 cx,
             )));
         }
@@ -352,7 +354,7 @@ fn volumes_dialog(
                 let is_home =
                     volume.device.as_deref() == Some("Home directory");
                 let primary = if is_home {
-                    "Home".to_owned()
+                    crate::i18n::t("Home").to_owned()
                 } else {
                     volume.point.display().to_string()
                 };
@@ -442,7 +444,7 @@ fn volumes_dialog(
     let mut popup = dialog_popup(cx)
         .w_full()
         .gap(space::MD)
-        .child(dialog_title("Open location", cx))
+        .child(dialog_title(crate::i18n::t("Open location"), cx))
         .child(source_tabs);
 
     if app.picker_remote_tab {
@@ -463,11 +465,18 @@ fn volumes_dialog(
                         .flex_1(),
                 )
                 .child(
-                    button("source-connect", "Connect", connect_variant, cx)
-                        .debug_selector(|| "source-connect".into())
-                        .on_click(cx.listener(|this, _, _, cx| {
+                    button(
+                        "source-connect",
+                        crate::i18n::t("Connect"),
+                        connect_variant,
+                        cx,
+                    )
+                    .debug_selector(|| "source-connect".into())
+                    .on_click(cx.listener(
+                        |this, _, _, cx| {
                             this.connect_picker(cx);
-                        })),
+                        },
+                    )),
                 ),
         );
         if !app.saved_ssh_hosts.is_empty() {
@@ -564,7 +573,7 @@ fn volumes_dialog(
                     .flex()
                     .flex_col()
                     .gap(space::XS)
-                    .child(widgets::eyebrow("Recent hosts", cx))
+                    .child(widgets::eyebrow(crate::i18n::t("Recent hosts"), cx))
                     .child(pills),
             );
         }
@@ -578,9 +587,9 @@ fn volumes_dialog(
             .justify_between()
             .child(widgets::eyebrow(
                 if app.picker_remote_tab {
-                    "Remote mounts"
+                    crate::i18n::t("Remote mounts")
                 } else {
-                    "Locations"
+                    crate::i18n::t("Locations")
                 },
                 cx,
             ))
@@ -593,7 +602,10 @@ fn volumes_dialog(
                         div()
                             .text_size(text::CAPTION)
                             .text_color(theme.secondary)
-                            .child(format!("{connected_host} · read-only")),
+                            .child(crate::i18n::tf(
+                                "{connected_host} · read-only",
+                                &[&(connected_host)],
+                            )),
                     )
                 },
             );
@@ -607,7 +619,7 @@ fn volumes_dialog(
         );
     } else {
         popup = popup.child(dialog_description(
-            "Enter an SSH alias or user@host and connect to list its mounts. Remote scans are read-only.",
+            crate::i18n::t("Enter an SSH alias or user@host and connect to list its mounts. Remote scans are read-only."),
             cx,
         ));
     }
@@ -619,7 +631,7 @@ fn volumes_dialog(
                     .flex()
                     .flex_col()
                     .gap(space::XS)
-                    .child(widgets::eyebrow("Folder path", cx))
+                    .child(widgets::eyebrow(crate::i18n::t("Folder path"), cx))
                     .child(
                         div()
                             .flex()
@@ -640,7 +652,7 @@ fn volumes_dialog(
                                 row.child(
                                     button(
                                         "source-browse",
-                                        "Browse…",
+                                        crate::i18n::t("Browse…"),
                                         ButtonVariant::Outline,
                                         cx,
                                     )
@@ -672,7 +684,7 @@ fn volumes_dialog(
                 .child(
                     dialog_button(
                         "source-cancel",
-                        "Cancel",
+                        crate::i18n::t("Cancel"),
                         ButtonVariant::Secondary,
                         cx,
                     )
@@ -686,7 +698,7 @@ fn volumes_dialog(
                 .child(
                     dialog_button(
                         "source-scan",
-                        "Scan",
+                        crate::i18n::t("Scan"),
                         ButtonVariant::Primary,
                         cx,
                     )
@@ -865,7 +877,7 @@ fn page_header(
         )
         .child(div().flex_1())
         .child(
-            button(id, "Close", ButtonVariant::Secondary, cx)
+            button(id, crate::i18n::t("Close"), ButtonVariant::Secondary, cx)
                 .debug_selector(move || id.into())
                 .tab_stop(false)
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -884,13 +896,13 @@ fn delete_dialog(
 ) -> impl IntoElement {
     let plan = app.plan();
     let title = match plan.targets.as_slice() {
-        [only] => format!(
+        [only] => crate::tf!(
             "Delete \u{201c}{}\u{201d} permanently?",
             short_name(&only.path, app.path_style())
         ),
-        targets => format!("Delete {} items permanently?", targets.len()),
+        targets => crate::tf!("Delete {} items permanently?", targets.len()),
     };
-    let body = format!(
+    let body = crate::tf!(
         "This frees {}. Deleted files can\u{2019}t be recovered; move them to the trash if you might need them again.",
         human_bytes(plan.bytes())
     );
@@ -904,7 +916,7 @@ fn delete_dialog(
         .child(
             dialog_button(
                 "delete-cancel",
-                "Cancel",
+                crate::i18n::t("Cancel"),
                 ButtonVariant::Secondary,
                 cx,
             )
@@ -916,7 +928,7 @@ fn delete_dialog(
         .child(
             dialog_button(
                 "delete-confirm",
-                "Delete",
+                crate::i18n::t("Delete"),
                 ButtonVariant::Danger,
                 cx,
             )
@@ -978,17 +990,17 @@ fn explore(
             .gap(space::LG)
             .p(space::XXL)
             .child(
-                div()
-                    .text_size(text::HEADING)
-                    .child("Choose a source. Then choose a root."),
+                div().text_size(text::HEADING).child(crate::i18n::t(
+                    "Choose a source. Then choose a root.",
+                )),
             )
-            .child(div().text_color(theme.secondary).child(
+            .child(div().text_color(theme.secondary).child(crate::i18n::t(
                 "Local or SSH · one mount at a time · no background scan",
-            ))
+            )))
             .child(
                 button(
                     "choose-source",
-                    "Choose source…",
+                    crate::i18n::t("Choose source…"),
                     ButtonVariant::Primary,
                     cx,
                 )
@@ -1167,7 +1179,7 @@ fn top_bar(
                     this.open_volumes(cx);
                     this.apply_focus(window, cx);
                 })),
-            "Open folder, disk or SSH remote · v",
+            crate::i18n::t("Open folder, disk or SSH remote · v"),
         )
     };
     div()
@@ -1181,6 +1193,9 @@ fn top_bar(
         .border_color(theme.divider())
         .child(logo(theme))
         .child(source_button)
+        // Which drive this is, and the quick way to another: Windows only,
+        // where a drive letter is the volume's name.
+        .children(drive_picker(app, theme, window, cx))
         // Where you are is navigation, and it belongs to the whole window.
         .child(
             div()
@@ -1215,6 +1230,197 @@ fn top_bar(
         .child(view_settings(app, window, cx))
 }
 
+/// Width in rem below which the drive control gives its room to the trail
+/// and the view settings, the way the side panel does for the mosaic. The
+/// `v` picker still lists every drive.
+const DRIVE_SHOWN_REMS: f32 = 68.0;
+
+/// The drive the scan is of, as a menu of every ready local drive: the
+/// letter and its free space, the current one checked. Picking another makes
+/// that whole drive the root, as the `v` picker does. Nothing is read until
+/// the menu opens, and nothing is offered for a remote host or off Windows.
+fn drive_picker(
+    app: &Disktree,
+    theme: &Theme,
+    window: &Window,
+    cx: &Context<'_, Disktree>,
+) -> Option<Div> {
+    if !cfg!(windows) || app.remote.is_some() {
+        return None;
+    }
+    if app.rem <= 0.0 {
+        return None;
+    }
+    let width_rems = window.viewport_size().width.as_f32() / app.rem;
+    if width_rems < DRIVE_SHOWN_REMS {
+        return None;
+    }
+    let current = app.current_drive()?;
+    let label = crate::state::drive_label(&current);
+    let open = app.drive_menu.is_some();
+    let trigger = with_tooltip(
+        div()
+            .id("drive-picker")
+            .debug_selector(|| "drive-picker".into())
+            .flex()
+            .flex_row()
+            .items_center()
+            .flex_shrink_0()
+            .border_1()
+            .border_color(theme.control_border())
+            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                this.drive_hover = *hovered;
+                cx.notify();
+            }))
+            .child(
+                button("drive-toggle", "", ButtonVariant::Secondary, cx)
+                    .debug_selector(|| "drive-toggle".into())
+                    .accessibility_label(crate::i18n::tf(
+                        "Drive: {label}",
+                        &[&(label)],
+                    ))
+                    .selected(open)
+                    .tab_stop(false)
+                    .child(
+                        div()
+                            .text_size(text::BODY)
+                            .text_color(theme.foreground)
+                            .child(label.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_size(text::CAPTION)
+                            .text_color(theme.secondary)
+                            .child("\u{25be}"),
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.toggle_drive_menu(cx);
+                        window.focus(&this.focus, cx);
+                    })),
+            ),
+        crate::i18n::tf(
+            "Scanning drive {label} \u{00b7} click to choose another",
+            &[&(label)],
+        ),
+    );
+    let mut control = div().relative().child(trigger);
+    let Some(highlighted) = app.drive_menu else {
+        return Some(control);
+    };
+    let mut menu = div()
+        .id("drive-menu")
+        .debug_selector(|| "drive-menu".into())
+        .occlude()
+        .flex()
+        .flex_col()
+        .w(size::DRIVE_MENU)
+        .p(space::XS)
+        .bg(theme.surface)
+        .border_1()
+        .border_color(theme.control_border())
+        .shadow_lg()
+        .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+            if !this.drive_hover {
+                this.drive_menu = None;
+                cx.notify();
+            }
+        }))
+        .child(
+            div()
+                .px(space::SM)
+                .py(space::XS)
+                .text_size(text::CAPTION)
+                .text_color(theme.secondary.opacity(0.8))
+                .child(crate::i18n::t("Drives")),
+        );
+    if app.drives.is_empty() {
+        menu = menu.child(
+            div()
+                .px(space::SM)
+                .py(space::XS)
+                .text_size(text::BODY)
+                .text_color(theme.secondary)
+                .child(crate::i18n::t(
+                    "No drives found. Use v to pick a folder.",
+                )),
+        );
+    }
+    for (index, drive) in app.drives.iter().enumerate() {
+        let point = drive.point.clone();
+        let here = point == current;
+        let free = drive.space.map_or_else(String::new, |space| {
+            crate::tf!(
+                "{} free of {}",
+                human_bytes(space.available),
+                human_bytes(space.total)
+            )
+        });
+        let row = div()
+            .id(ElementId::Name(format!("drive-{index}").into()))
+            .debug_selector({
+                let name = format!("drive-{index}");
+                move || name
+            })
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(space::SM)
+            .px(space::SM)
+            .py(space::XS)
+            .when(index == highlighted, |this| this.bg(theme.hover_fill()))
+            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                if *hovered && this.drive_menu.is_some() {
+                    this.drive_menu = Some(index);
+                    cx.notify();
+                }
+            }))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.choose_drive(point.clone(), cx);
+                window.focus(&this.focus, cx);
+            }))
+            // The current drive keeps its check wherever the pointer goes;
+            // bold alone read as losing to the fill under the pointer.
+            .child(div().flex_shrink_0().w(icon::SM).when(here, |this| {
+                this.debug_selector(|| "drive-check".into()).child(
+                    gpui_omarchy::icon(gpui_omarchy::IconName::Check)
+                        .size(icon::SM)
+                        .text_color(theme.accent),
+                )
+            }))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(text::BODY)
+                    .text_color(theme.bright)
+                    .when(here, |this| this.font_weight(FontWeight::BOLD))
+                    .whitespace_nowrap()
+                    .child(crate::state::drive_label(&drive.point)),
+            )
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_size(text::CAPTION)
+                    .text_color(theme.secondary)
+                    .whitespace_nowrap()
+                    .child(free),
+            );
+        menu = menu.child(row);
+    }
+    control = control.child(
+        div().absolute().top_full().left_0().child(
+            deferred(
+                anchored()
+                    .snap_to_window_with_margin(px(8.))
+                    .offset(gpui_kit::point(px(4.), px(4.)))
+                    .child(menu),
+            )
+            .with_priority(2),
+        ),
+    );
+    Some(control)
+}
+
 /// The empty part of the trail's row. A click there turns the trail into a
 /// text field holding the path, as the same spot does in a file manager's
 /// address bar: to copy it, or to type or paste another.
@@ -1232,9 +1438,9 @@ fn path_space(cx: &Context<'_, Disktree>) -> Stateful<Div> {
                 this.open_path_bar(window, cx);
             })),
         if cfg!(target_os = "macos") {
-            "Type or paste a path \u{00b7} \u{2318}L"
+            crate::i18n::t("Type or paste a path \u{00b7} \u{2318}L")
         } else {
-            "Type or paste a path \u{00b7} ctrl l"
+            crate::i18n::t("Type or paste a path \u{00b7} ctrl l")
         },
     )
 }
@@ -1292,7 +1498,7 @@ fn trail(app: &Disktree, theme: &Theme, cx: &Context<'_, Disktree>) -> Div {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.widen_to(path.clone(), cx);
                         })),
-                    "Scan from here · what is below is reused",
+                    crate::i18n::t("Scan from here · what is below is reused"),
                 )
                 .into_any_element()
             }
@@ -1347,8 +1553,11 @@ fn tree_crumb(
                 }
             }));
         return if volumes {
-            with_tooltip(crumb, "Open folder, disk or SSH remote \u{00b7} v")
-                .into_any_element()
+            with_tooltip(
+                crumb,
+                crate::i18n::t("Open folder, disk or SSH remote \u{00b7} v"),
+            )
+            .into_any_element()
         } else {
             crumb.into_any_element()
         };
@@ -1459,7 +1668,10 @@ fn sibling_menu(
                 .py(space::XS)
                 .text_size(text::CAPTION)
                 .text_color(theme.secondary.opacity(0.8))
-                .child(format!("Siblings in {parent_name}")),
+                .child(crate::i18n::tf(
+                    "Siblings in {parent_name}",
+                    &[&(parent_name)],
+                )),
         );
     for (row_index, row) in rows.into_iter().enumerate() {
         let current =
@@ -1528,7 +1740,7 @@ fn sibling_menu(
                 .py(space::XS)
                 .text_size(text::CAPTION)
                 .text_color(theme.secondary.opacity(0.7))
-                .child(format!("+{more} smaller")),
+                .child(crate::i18n::tf("+{more} smaller", &[&(more)])),
         );
     }
     panel
@@ -1591,9 +1803,9 @@ fn view_settings(
         button_group(
             "mode",
             vec![
-                ChoiceItem::new("size", "Size"),
-                ChoiceItem::new("files", "Files"),
-                ChoiceItem::new("age", "Age"),
+                ChoiceItem::new("size", crate::i18n::t("Size")),
+                ChoiceItem::new("files", crate::i18n::t("Files")),
+                ChoiceItem::new("age", crate::i18n::t("Age")),
             ],
             Some(app.mode_index()),
             move |index, window, cx| {
@@ -1619,7 +1831,7 @@ fn view_settings(
     let hidden = {
         checkbox(
             "hidden",
-            "Hidden files",
+            crate::i18n::t("Hidden files"),
             check(app.options.include_hidden),
             cx,
         )
@@ -1737,11 +1949,11 @@ fn view_settings(
                     .px(space::SM)
                     .text_size(text::BODY)
                     .text_color(theme.foreground)
-                    .child(format!("Depth {depth}")),
+                    .child(crate::i18n::tf("Depth {depth}", &[&(depth)])),
             )
             .child(stepper("depth-less", "\u{2212}", -1, cx))
             .child(stepper("depth-more", "+", 1, cx)),
-        "Levels drawn at once \u{00b7} [ and ]",
+        crate::i18n::t("Levels drawn at once \u{00b7} [ and ]"),
     );
 
     div()
@@ -1754,6 +1966,149 @@ fn view_settings(
         .child(mode)
         .child(hidden)
         .child(depth_control)
+        // The interface language lives at the far right of the top bar,
+        // where a window's own settings usually are.
+        .child(language_picker(app, &theme, cx))
+}
+
+/// The interface language: the current one's short name, and a menu of the
+/// languages the app speaks. Choosing one changes the interface at once and
+/// is remembered for next time.
+fn language_picker(
+    app: &Disktree,
+    theme: &Theme,
+    cx: &Context<'_, Disktree>,
+) -> Div {
+    let current = crate::i18n::lang();
+    let open = app.lang_menu.is_some();
+    let trigger = div()
+        .id("language-picker")
+        .debug_selector(|| "language-picker".into())
+        .flex()
+        .flex_row()
+        .items_center()
+        .flex_shrink_0()
+        .border_1()
+        .border_color(theme.control_border())
+        .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+            this.lang_hover = *hovered;
+            cx.notify();
+        }))
+        .child(
+            button("language-toggle", "", ButtonVariant::Secondary, cx)
+                .debug_selector(|| "language-toggle".into())
+                .accessibility_label(crate::tf!(
+                    "Language: {}",
+                    current.native()
+                ))
+                .selected(open)
+                .tab_stop(false)
+                .px(space::XS)
+                .child(
+                    div()
+                        .text_size(text::BODY)
+                        .text_color(theme.foreground)
+                        .whitespace_nowrap()
+                        .child(current.code()),
+                )
+                .child(
+                    div()
+                        .text_size(text::CAPTION)
+                        .text_color(theme.secondary)
+                        .child("\u{25be}"),
+                )
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.toggle_language_menu(cx);
+                    window.focus(&this.focus, cx);
+                })),
+        );
+    // An open menu says it all; a tooltip would only cover it.
+    let trigger = if open {
+        trigger
+    } else {
+        with_tooltip(trigger, crate::i18n::t("Language"))
+    };
+    let mut control = div().relative().child(trigger);
+    let Some(highlighted) = app.lang_menu else {
+        return control;
+    };
+    let mut menu = div()
+        .id("language-menu")
+        .debug_selector(|| "language-menu".into())
+        .occlude()
+        .flex()
+        .flex_col()
+        .w(size::LANG_MENU)
+        .p(space::XS)
+        .bg(theme.surface)
+        .border_1()
+        .border_color(theme.control_border())
+        .shadow_lg()
+        .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+            if !this.lang_hover {
+                this.lang_menu = None;
+                cx.notify();
+            }
+        }));
+    for (index, lang) in crate::i18n::Lang::ALL.into_iter().enumerate() {
+        let here = lang == current;
+        menu = menu.child(
+            div()
+                .id(ElementId::Name(format!("language-{index}").into()))
+                .debug_selector({
+                    let name = format!("language-{index}");
+                    move || name
+                })
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(space::SM)
+                .px(space::SM)
+                .py(space::XS)
+                .when(index == highlighted, |this| this.bg(theme.hover_fill()))
+                .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                    if *hovered && this.lang_menu.is_some() {
+                        this.lang_menu = Some(index);
+                        cx.notify();
+                    }
+                }))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.choose_language(lang, cx);
+                    window.focus(&this.focus, cx);
+                }))
+                .child(div().flex_shrink_0().w(icon::SM).when(here, |this| {
+                    this.debug_selector(|| "language-check".into()).child(
+                        gpui_omarchy::icon(gpui_omarchy::IconName::Check)
+                            .size(icon::SM)
+                            .text_color(theme.accent),
+                    )
+                }))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(text::BODY)
+                        .text_color(theme.bright)
+                        .when(here, |this| this.font_weight(FontWeight::BOLD))
+                        .whitespace_nowrap()
+                        .child(lang.native()),
+                ),
+        );
+    }
+    // Hung from the button's right edge, so the menu opens to the left and
+    // stays inside the window's corner.
+    control = control.child(
+        div().absolute().top_full().right_0().child(
+            deferred(
+                anchored()
+                    .snap_to_window_with_margin(px(8.))
+                    .offset(gpui_kit::point(px(-4.), px(4.)))
+                    .child(menu),
+            )
+            .with_priority(2),
+        ),
+    );
+    control
 }
 
 // ── trail and legend ────────────────────────────────────────────────────
@@ -1787,9 +2142,11 @@ fn scan_totals(app: &Disktree, theme: &Theme) -> Div {
             .text_size(text::CAPTION)
             .text_color(theme.secondary)
             .child(if app.is_refreshing() {
-                "Refreshing · showing the previous scan"
+                crate::i18n::t("Refreshing · showing the previous scan")
             } else {
-                "Live overview · incomplete · top-level contributions"
+                crate::i18n::t(
+                    "Live overview · incomplete · top-level contributions",
+                )
             });
     }
     let tree = app.tree();
@@ -1806,13 +2163,13 @@ fn scan_totals(app: &Disktree, theme: &Theme) -> Div {
         .text_size(text::CAPTION)
         .text_color(theme.secondary)
         .child(div().text_color(theme.foreground).child(human_bytes(bytes)))
-        .child(format!(
+        .child(crate::tf!(
             "· {} files · {} dirs",
             widgets::human_count(files),
             widgets::human_count(dirs)
         ))
         .when(errors > 0, |this| {
-            this.child(div().text_color(theme.warning).child(format!(
+            this.child(div().text_color(theme.warning).child(crate::tf!(
                 "· {} unreadable",
                 widgets::human_count(errors)
             )))
@@ -1822,7 +2179,7 @@ fn scan_totals(app: &Disktree, theme: &Theme) -> Div {
                 app.freshness,
                 Some(disktree_scanner::Freshness::Fresh { .. })
             ),
-            |this| this.child("· cached"),
+            |this| this.child(crate::i18n::t("· cached")),
         )
 }
 
@@ -1862,7 +2219,7 @@ fn legend(app: &Disktree, theme: &Theme, cx: &App) -> Div {
         for category in Category::LEGEND {
             lane = lane.child(item(
                 widgets::swatch(palette::category_accent(theme, category)),
-                category.label(),
+                crate::i18n::t(category.label()),
             ));
         }
     }
@@ -1890,9 +2247,16 @@ fn legend(app: &Disktree, theme: &Theme, cx: &App) -> Div {
         .gap(space::MD)
         .min_w_0()
         .overflow_hidden()
-        .child(item(widgets::hatch_swatch(hatch, ground), "Reclaimable"))
-        .when(show_stale, |row| row.child(item(stale_swatch, "Stale")))
-        .when(show_queued, |row| row.child(item(queued_swatch, "Queued")))
+        .child(item(
+            widgets::hatch_swatch(hatch, ground),
+            crate::i18n::t("Reclaimable"),
+        ))
+        .when(show_stale, |row| {
+            row.child(item(stale_swatch, crate::i18n::t("Stale")))
+        })
+        .when(show_queued, |row| {
+            row.child(item(queued_swatch, crate::i18n::t("Queued")))
+        })
         .child(lane)
 }
 
@@ -2010,7 +2374,7 @@ fn selection_section(
     let open_crumbs = target.clone();
     let open_btn = with_tooltip(
         button("open", "", ButtonVariant::Outline, cx)
-            .accessibility_label("Open directory")
+            .accessibility_label(crate::i18n::t("Open directory"))
             .debug_selector(|| "selection-open".into())
             .tab_stop(false)
             .px(space::XS)
@@ -2029,7 +2393,7 @@ fn selection_section(
                 this.go_to(open_crumbs.clone(), cx);
                 window.focus(&this.focus, cx);
             })),
-        "Open directory · Enter",
+        crate::i18n::t("Open directory · Enter"),
     );
 
     let ancestor = path.as_deref().and_then(|path| app.marked_ancestor(path));
@@ -2037,10 +2401,13 @@ fn selection_section(
     let unmark_mode = marked || covered_by.is_some();
     let mark_tip = match &ancestor {
         Some(ancestor) if !marked => {
-            format!("Unmark {} · Space", short_name(ancestor, app.path_style()))
+            crate::tf!(
+                "Unmark {} · Space",
+                short_name(ancestor, app.path_style())
+            )
         }
-        _ if marked => "Unmark · Space".to_owned(),
-        _ => "Mark for removal · Space".to_owned(),
+        _ if marked => crate::i18n::t("Unmark · Space").to_owned(),
+        _ => crate::i18n::t("Mark for removal · Space").to_owned(),
     };
     let mark_glyph = if unmark_mode {
         gpui_omarchy::IconName::Close
@@ -2092,7 +2459,7 @@ fn selection_section(
 
     let refresh_btn = with_tooltip(
         button("refresh-scan", "", ButtonVariant::Outline, cx)
-            .accessibility_label("Refresh scan")
+            .accessibility_label(crate::i18n::t("Refresh scan"))
             .debug_selector(|| "refresh-scan".into())
             .tab_stop(false)
             .px(space::XS)
@@ -2107,7 +2474,7 @@ fn selection_section(
                 this.refresh_scan(cx);
                 window.focus(&this.focus, cx);
             })),
-        "Refresh scan · r",
+        crate::i18n::t("Refresh scan · r"),
     );
 
     let header = div()
@@ -2116,7 +2483,7 @@ fn selection_section(
         .items_center()
         .justify_between()
         .gap(space::SM)
-        .child(widgets::eyebrow("Selection", cx))
+        .child(widgets::eyebrow(crate::i18n::t("Selection"), cx))
         .child(
             div()
                 .flex()
@@ -2139,11 +2506,9 @@ fn selection_section(
         .child(header);
 
     let Some(node) = node else {
-        return section.child(
-            div()
-                .text_color(theme.secondary)
-                .child("Point at a tile or select one with the arrows"),
-        );
+        return section.child(div().text_color(theme.secondary).child(
+            crate::i18n::t("Point at a tile or select one with the arrows"),
+        ));
     };
     let root_value = app.tree().map_or(0, Node::bytes);
 
@@ -2192,31 +2557,50 @@ fn selection_section(
     match app.tile_freshness(&target) {
         treemap_view::TileFreshness::Fresh => {}
         treemap_view::TileFreshness::Stale => {
-            chips.push(widgets::chip("Stale", theme.secondary, cx));
+            chips.push(widgets::chip(
+                crate::i18n::t("Stale"),
+                theme.secondary,
+                cx,
+            ));
         }
         treemap_view::TileFreshness::Scheduled => {
-            chips.push(widgets::chip("Queued", theme.secondary, cx));
+            chips.push(widgets::chip(
+                crate::i18n::t("Queued"),
+                theme.secondary,
+                cx,
+            ));
         }
         treemap_view::TileFreshness::Updating => {
-            chips.push(widgets::chip("Refreshing…", theme.foreground, cx));
+            chips.push(widgets::chip(
+                crate::i18n::t("Refreshing…"),
+                theme.foreground,
+                cx,
+            ));
         }
     }
     if marked {
-        chips.push(widgets::chip("Marked", theme.danger, cx));
+        chips.push(widgets::chip(crate::i18n::t("Marked"), theme.danger, cx));
     } else if let Some(ancestor) = &covered_by {
         chips.push(widgets::chip(
-            format!("Goes with {ancestor}"),
+            crate::i18n::tf("Goes with {ancestor}", &[&(ancestor)]),
             theme.danger,
             cx,
         ));
     }
     if node.read_error() {
-        chips.push(widgets::chip("Partly unreadable", theme.warning, cx));
+        chips.push(widgets::chip(
+            crate::i18n::t("Partly unreadable"),
+            theme.warning,
+            cx,
+        ));
     }
 
     let (number, unit) = match app.options.metric {
         Metric::Bytes => widgets::split_size(&human_bytes(node.bytes())),
-        Metric::Files => (widgets::human_count(node.files()), "files".into()),
+        Metric::Files => (
+            widgets::human_count(node.files()),
+            crate::i18n::t("files").into(),
+        ),
     };
     let share = node.bytes() as f32 / root_value.max(1) as f32;
     let measure = div()
@@ -2258,8 +2642,8 @@ fn selection_section(
     {
         let value = match app.git.get(path) {
             Some(Some(state)) => state.summary(),
-            Some(None) => "not readable".to_string(),
-            None => "asking\u{2026}".to_string(),
+            Some(None) => crate::i18n::t("not readable").to_string(),
+            None => crate::i18n::t("asking\u{2026}").to_string(),
         };
         let clean =
             matches!(app.git.get(path), Some(Some(state)) if state.is_clean());
@@ -2271,16 +2655,16 @@ fn selection_section(
         )
     } else {
         let kind = node.reclaim().map_or_else(
-            || node.category().label().to_string(),
+            || crate::i18n::t(node.category().label()).to_string(),
             |reason| {
                 format!(
                     "{} \u{00b7} {}",
-                    node.category().label(),
-                    reason.label()
+                    crate::i18n::t(node.category().label()),
+                    crate::i18n::t(reason.label())
                 )
             },
         );
-        widgets::figure("Kind", kind, theme.bright, cx)
+        widgets::figure(crate::i18n::t("Kind"), kind, theme.bright, cx)
     };
     let grid = div()
         .flex()
@@ -2292,13 +2676,13 @@ fn selection_section(
                 .flex_row()
                 .gap(space::SM)
                 .child(div().flex_1().min_w_0().child(widgets::figure(
-                    "Of scan",
+                    crate::i18n::t("Of scan"),
                     widgets::percent(node.bytes(), root_value),
                     theme.bright,
                     cx,
                 )))
                 .child(div().flex_1().min_w_0().child(widgets::figure(
-                    "Files",
+                    crate::i18n::t("Files"),
                     widgets::human_count(node.files()),
                     theme.bright,
                     cx,
@@ -2310,7 +2694,7 @@ fn selection_section(
                 .flex_row()
                 .gap(space::SM)
                 .child(div().flex_1().min_w_0().child(widgets::figure(
-                    "Last write",
+                    crate::i18n::t("Last write"),
                     widgets::ago(crate::state::now_seconds(), node.modified()),
                     theme.bright,
                     cx,
@@ -2337,7 +2721,7 @@ fn worth_section(
             .items_center()
             .justify_between()
             .pb(space::XS)
-            .child(widgets::eyebrow("Worth a look", cx))
+            .child(widgets::eyebrow(crate::i18n::t("Worth a look"), cx))
             .when(total > 0, |this| {
                 this.child(
                     div()
@@ -2349,12 +2733,15 @@ fn worth_section(
     );
     if app.insights.is_empty() {
         let (selector, line) = if app.tree().is_some() {
-            ("insights-none", "Nothing obviously disposable")
+            (
+                "insights-none",
+                crate::i18n::t("Nothing obviously disposable"),
+            )
         } else if app.is_indexing() {
-            ("insights-waiting", "Waiting for the scan")
+            ("insights-waiting", crate::i18n::t("Waiting for the scan"))
         } else {
             // Cancelled, or failed: there is none to wait for.
-            ("insights-unscanned", "Nothing was scanned")
+            ("insights-unscanned", crate::i18n::t("Nothing was scanned"))
         };
         return section.child(
             div()
@@ -2465,9 +2852,9 @@ fn insights_toggle(
                 button(
                     "insights-more",
                     if app.insights_all {
-                        "Show fewer"
+                        crate::i18n::t("Show fewer")
                     } else {
-                        "Show more"
+                        crate::i18n::t("Show more")
                     },
                     ButtonVariant::Outline,
                     cx,
@@ -2485,9 +2872,9 @@ fn insights_toggle(
                     .text_size(text::CAPTION)
                     .text_color(theme.secondary)
                     .child(if app.insights_all {
-                        format!("{} worth a look", app.insights.len())
+                        crate::tf!("{} worth a look", app.insights.len())
                     } else {
-                        "of what is worth a look".to_owned()
+                        crate::i18n::t("of what is worth a look").to_owned()
                     }),
             )
     })
@@ -2503,19 +2890,28 @@ fn insight_text(app: &Disktree, candidate: &Candidate) -> (String, String) {
         chain.iter().skip(1).map(|node| node.name()).collect();
     let tail = names[names.len().saturating_sub(2)..].join("/");
     match &candidate.finding {
-        Finding::Reclaimable(reason) => (tail, reason.label().to_string()),
+        Finding::Reclaimable(reason) => {
+            (tail, crate::i18n::t(reason.label()).to_string())
+        }
         Finding::Worktrees { count, oldest_days } => (
             tail,
-            format!(
+            crate::i18n::tf(
                 "{count} worktree{} \u{00b7} oldest {oldest_days} d",
-                if *count == 1 { "" } else { "s" }
+                &[
+                    &(count),
+                    &(if *count == 1 { "" } else { "s" }),
+                    &(oldest_days),
+                ],
             ),
         ),
         Finding::StaleExperiments { count } => (
-            format!("{tail} > {STALE_DAYS} days"),
-            format!(
+            crate::i18n::tf(
+                "{tail} > {STALE_DAYS} days",
+                &[&(tail), &(STALE_DAYS)],
+            ),
+            crate::i18n::tf(
                 "{count} experiment{} untouched",
-                if *count == 1 { "" } else { "s" }
+                &[&(count), &(if *count == 1 { "" } else { "s" })],
             ),
         ),
     }
@@ -2536,9 +2932,9 @@ fn marked_section(
         .justify_between()
         .child(widgets::eyebrow(
             if count == 0 {
-                "Marked".to_string()
+                crate::i18n::t("Marked").to_string()
             } else {
-                format!("Marked · {count}")
+                crate::i18n::tf("Marked · {count}", &[&(count)])
             },
             cx,
         ))
@@ -2556,7 +2952,7 @@ fn marked_section(
             div()
                 .text_size(text::CAPTION)
                 .text_color(theme.secondary)
-                .child("Space marks the tile you point at"),
+                .child(crate::i18n::t("Space marks the tile you point at")),
         );
     }
     for (index, item) in app.marks.items().iter().take(MARKED_ROWS).enumerate()
@@ -2616,7 +3012,7 @@ fn marked_section(
             div()
                 .text_size(text::CAPTION)
                 .text_color(theme.secondary)
-                .child(format!(
+                .child(crate::tf!(
                     "+{} more on the review screen",
                     count - MARKED_ROWS
                 )),
@@ -2627,7 +3023,7 @@ fn marked_section(
             div()
                 .text_size(text::CAPTION)
                 .text_color(theme.secondary)
-                .child(format!(
+                .child(crate::tf!(
                     "{} nested \u{00b7} {} kept back",
                     plan.covered.len(),
                     plan.blocked.len()
@@ -2676,7 +3072,7 @@ fn privacy_line(
     }
     let color = theme.warning;
     let errors = app.progress.errors;
-    let noun = if errors == 1 { "item" } else { "items" };
+    let noun = crate::i18n::t(if errors == 1 { "item" } else { "items" });
     Some(
         div()
             .flex()
@@ -2687,16 +3083,16 @@ fn privacy_line(
             .border_1()
             .border_color(color.opacity(0.5))
             .text_size(text::CAPTION)
-            .child(div().text_color(color).child(format!(
+            .child(div().text_color(color).child(crate::i18n::tf(
                 "macOS kept {} {noun} unreadable. Give disktree Full Disk \
                  Access, or your terminal if you started it there, then \
                  reopen it.",
-                widgets::human_count(errors)
+                &[&(widgets::human_count(errors)), &(noun)],
             )))
             .child(
                 button(
                     "privacy",
-                    "Open Privacy Settings",
+                    crate::i18n::t("Open Privacy Settings"),
                     ButtonVariant::Outline,
                     cx,
                 )
@@ -2733,22 +3129,24 @@ fn administrator_line(
     }
     let errors = app.progress.errors;
     let message = if errors > 0 {
-        let noun = if errors == 1 { "item" } else { "items" };
+        let noun = crate::i18n::t(if errors == 1 { "item" } else { "items" });
         // With `-l` the elevated copy walks too: only the reading is gained.
         let faster = if app.options.follow_links {
             ""
         } else {
-            ", and a whole drive several times faster"
+            crate::i18n::t(", and a whole drive several times faster")
         };
-        format!(
+        crate::i18n::tf(
             "Windows kept {} {noun} unreadable. Run as administrator to read \
              them{faster}.",
-            widgets::human_count(errors)
+            &[&(widgets::human_count(errors)), &(noun), &(faster)],
         )
     } else if app.file_table && !app.options.follow_links {
-        "Run as administrator to read the whole drive from its file table: \
-         several times faster than this walk."
-            .to_owned()
+        crate::i18n::t(
+            "Run as administrator to read the whole drive from its file table: \
+         several times faster than this walk.",
+        )
+        .to_owned()
     } else {
         return None;
     };
@@ -2756,7 +3154,7 @@ fn administrator_line(
     let message = if app.marks.is_empty() {
         message
     } else {
-        format!("{message} Restarting drops the marks.")
+        crate::i18n::tf("{message} Restarting drops the marks.", &[&(message)])
     };
     let color = theme.warning;
     Some(
@@ -2773,7 +3171,7 @@ fn administrator_line(
             .child(
                 button(
                     "administrator",
-                    "Restart as Administrator",
+                    crate::i18n::t("Restart as Administrator"),
                     ButtonVariant::Outline,
                     cx,
                 )
@@ -2816,23 +3214,28 @@ fn disk_section(
                     this.open_volumes(cx);
                     this.apply_focus(window, cx);
                 }))
-                .child(widgets::eyebrow("Disk", cx))
+                .child(widgets::eyebrow(crate::i18n::t("Disk"), cx))
                 .child(
                     div()
                         .text_size(text::CAPTION)
                         .text_color(theme.secondary.opacity(0.6))
                         .child(device),
                 ),
-            "Open folder, disk or SSH remote \u{00b7} v",
+            crate::i18n::t("Open folder, disk or SSH remote \u{00b7} v"),
         ))
         .child(div().flex_1())
         .child(
-            button("volumes", "Switch…", ButtonVariant::Outline, cx)
-                .tab_stop(false)
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.open_volumes(cx);
-                    this.apply_focus(window, cx);
-                })),
+            button(
+                "volumes",
+                crate::i18n::t("Switch…"),
+                ButtonVariant::Outline,
+                cx,
+            )
+            .tab_stop(false)
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.open_volumes(cx);
+                this.apply_focus(window, cx);
+            })),
         );
     let mut section = div().flex().flex_col().gap(space::SM).child(header);
     let Some(space_info) = app.space else {
@@ -2840,7 +3243,7 @@ fn disk_section(
             div()
                 .text_size(text::CAPTION)
                 .text_color(theme.secondary)
-                .child("Free space is not available here"),
+                .child(crate::i18n::t("Free space is not available here")),
         );
     };
     let plan = app.plan();
@@ -2882,7 +3285,7 @@ fn disk_section(
                             (text::FIGURE.0 - text::TITLE.0) * 0.2,
                         ))
                         .text_color(highlight)
-                        .child(format!(
+                        .child(crate::tf!(
                             "→ {} free",
                             human_bytes(after.available)
                         )),
@@ -2938,7 +3341,7 @@ fn disk_section(
                 .debug_selector(|| "disk-purgeable".into())
                 .text_size(text::CAPTION)
                 .text_color(theme.secondary)
-                .child(format!(
+                .child(crate::tf!(
                     "{} free now · ≈ {} purgeable",
                     human_bytes(space_info.available),
                     human_bytes(space_info.purgeable())
@@ -2950,7 +3353,10 @@ fn disk_section(
             div()
                 .text_size(text::CAPTION)
                 .text_color(theme.secondary)
-                .child(format!("not counted here: {left_out}")),
+                .child(crate::i18n::tf(
+                    "not counted here: {left_out}",
+                    &[&(left_out)],
+                )),
         );
     }
     section
@@ -2960,9 +3366,9 @@ fn disk_section(
                 .flex_row()
                 .text_size(text::CAPTION)
                 .text_color(theme.secondary)
-                .child(format!("{} used", human_bytes(space_info.used())))
+                .child(crate::tf!("{} used", human_bytes(space_info.used())))
                 .child(div().flex_1())
-                .child(format!("{} total", human_bytes(space_info.total))),
+                .child(crate::tf!("{} total", human_bytes(space_info.total))),
         )
         .children(
             (!app.marks.is_empty())
@@ -2977,10 +3383,13 @@ fn disk_section(
 fn not_counted(plan: &Plan) -> Option<String> {
     let mut parts: Vec<String> = Vec::new();
     if plan.foreign() > 0 {
-        parts.push(format!("{} on other volumes", human_bytes(plan.foreign())));
+        parts.push(crate::tf!(
+            "{} on other volumes",
+            human_bytes(plan.foreign())
+        ));
     }
     if plan.unattributed() > 0 {
-        parts.push(format!(
+        parts.push(crate::tf!(
             "{} could not be placed",
             human_bytes(plan.unattributed())
         ));
@@ -3028,9 +3437,9 @@ fn review_button(
                 .whitespace_nowrap()
                 .overflow_hidden()
                 .text_ellipsis()
-                .child(format!(
+                .child(crate::i18n::tf(
                     "Review {count} marked · frees {}…",
-                    human_bytes(reclaiming)
+                    &[&(count), &(human_bytes(reclaiming))],
                 )),
         )
         .child(gpui_omarchy::keycap("c", cx))
@@ -3069,7 +3478,7 @@ fn key_bar(app: &Disktree, theme: &Theme, cx: &Context<'_, Disktree>) -> Div {
     for (keys, label, key) in hints {
         lane = lane.child(match key {
             Some(key) => key_hint(keys, label, key, cx).into_any_element(),
-            None => widgets::hint(keys, label, cx)
+            None => widgets::hint(keys, hint_label(label), cx)
                 .flex_shrink_0()
                 .into_any_element(),
         });
@@ -3095,9 +3504,9 @@ fn key_bar(app: &Disktree, theme: &Theme, cx: &Context<'_, Disktree>) -> Div {
         );
     }
     let scan = if app.is_indexing() {
-        "Indexing · incomplete".to_string()
+        crate::i18n::t("Indexing · incomplete").to_string()
     } else if app.progress.cancelled {
-        format!(
+        crate::tf!(
             "scan cancelled \u{00b7} {} entries \u{00b7} r scans again",
             widgets::human_count(app.progress.files)
         )
@@ -3105,18 +3514,19 @@ fn key_bar(app: &Disktree, theme: &Theme, cx: &Context<'_, Disktree>) -> Div {
         let elapsed = app.scan_elapsed.map_or_else(String::new, |time| {
             format!(" \u{00b7} {:.1} s", time.as_secs_f32())
         });
-        format!(
+        crate::i18n::tf(
             "scan {} entries{elapsed}",
-            widgets::human_count(app.progress.files)
+            &[&(widgets::human_count(app.progress.files)), &(elapsed)],
         )
     };
-    row.child(key_hint("?", "all keys", "?", cx)).child(
-        div()
-            .flex_shrink_0()
-            .text_size(text::CAPTION)
-            .text_color(theme.secondary.opacity(0.7))
-            .child(scan),
-    )
+    row.child(key_hint("?", crate::i18n::t("all keys"), "?", cx))
+        .child(
+            div()
+                .flex_shrink_0()
+                .text_size(text::CAPTION)
+                .text_color(theme.secondary.opacity(0.7))
+                .child(scan),
+        )
 }
 
 /// A key hint that is also a button: a click does what `key` does, and the
@@ -3128,17 +3538,42 @@ fn key_hint(
     cx: &Context<'_, Disktree>,
 ) -> Stateful<Div> {
     let id = format!("key-{label}");
-    widgets::hint_button(ElementId::Name(id.clone().into()), keys, label, cx)
-        .debug_selector(move || id)
-        .on_click(cx.listener(move |this, _, window, cx| {
-            this.press(key, cx);
-            // A dialog the key opened takes the keyboard; anything else
-            // hands it back to the treemap, which a click took it from.
-            if this.focus_request.is_none() {
-                window.focus(&this.focus, cx);
-            }
-            this.apply_focus(window, cx);
-        }))
+    widgets::hint_button(
+        ElementId::Name(id.clone().into()),
+        keys,
+        hint_label(label),
+        cx,
+    )
+    .debug_selector(move || id)
+    .on_click(cx.listener(move |this, _, window, cx| {
+        this.press(key, cx);
+        // A dialog the key opened takes the keyboard; anything else
+        // hands it back to the treemap, which a click took it from.
+        if this.focus_request.is_none() {
+            window.focus(&this.focus, cx);
+        }
+        this.apply_focus(window, cx);
+    }))
+}
+
+/// A key bar word for a binding, in the interface language. The binding's
+/// own name stays the element id, so selectors never change with language.
+fn hint_label(label: &'static str) -> &'static str {
+    crate::i18n::t(match label {
+        "mark" => "mark",
+        "open" => "open",
+        "up" => "up",
+        "review" => "review",
+        "move" => "move",
+        "filter" => "filter",
+        "depth" => "depth",
+        "mode" => "mode",
+        "reset" => "reset",
+        "volumes" => "volumes",
+        "rescan" => "rescan",
+        "trash" => "trash",
+        other => other,
+    })
 }
 
 /// What the viewport shows while the first scan is running.
@@ -3169,11 +3604,11 @@ fn scanning_panel(
         .text_size(text::BODY)
         .text_color(theme.secondary)
         .child(if error.is_some() {
-            "Scan failed"
+            crate::i18n::t("Scan failed")
         } else if app.progress.cancelled {
-            "Indexing stopped"
+            crate::i18n::t("Indexing stopped")
         } else {
-            "Waiting for the first indexed entries…"
+            crate::i18n::t("Waiting for the first indexed entries…")
         })
         .children(error.map(|error| {
             div()
@@ -3183,11 +3618,18 @@ fn scanning_panel(
         }))
         .when(!app.is_indexing(), |panel| {
             panel.child(
-                button("scan-again", "Scan again", ButtonVariant::Outline, cx)
-                    .on_click(cx.listener(|this, _, window, cx| {
+                button(
+                    "scan-again",
+                    crate::i18n::t("Scan again"),
+                    ButtonVariant::Outline,
+                    cx,
+                )
+                .on_click(cx.listener(
+                    |this, _, window, cx| {
                         this.start_scan(cx);
                         window.focus(&this.focus, cx);
-                    })),
+                    },
+                )),
             )
         })
 }
@@ -3211,7 +3653,7 @@ fn indexing_compact(
                 .min_w_0()
                 .truncate()
                 .font_family(theme.mono_font.clone())
-                .child(format!(
+                .child(crate::tf!(
                     "{} files",
                     widgets::human_count(app.progress.files)
                 )),
@@ -3222,15 +3664,22 @@ fn indexing_compact(
                 .min_w_0()
                 .truncate()
                 .font_family(theme.mono_font.clone())
-                .child(format!("{} measured", human_bytes(app.progress.bytes))),
+                .child(crate::tf!(
+                    "{} measured",
+                    human_bytes(app.progress.bytes)
+                )),
         )
         .child(
-            button("cancel-scan", "Stop", ButtonVariant::Outline, cx).on_click(
-                cx.listener(|this, _, window, cx| {
-                    this.cancel_scan(cx);
-                    window.focus(&this.focus, cx);
-                }),
-            ),
+            button(
+                "cancel-scan",
+                crate::i18n::t("Stop"),
+                ButtonVariant::Outline,
+                cx,
+            )
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.cancel_scan(cx);
+                window.focus(&this.focus, cx);
+            })),
         )
 }
 
@@ -3248,24 +3697,24 @@ fn indexing_progress(
     let (heading, why) = app.scan_activity_summary().unwrap_or_else(|| {
         (
             if app.is_refreshing() {
-                "Refreshing".into()
+                crate::i18n::t("Refreshing").into()
             } else {
-                "Scanning".into()
+                crate::i18n::t("Scanning").into()
             },
             if app.remote.is_some() {
-                app.remote_progress.stage.label().to_owned()
+                crate::i18n::t(app.remote_progress.stage.label()).to_owned()
             } else {
-                "Reading this computer".into()
+                crate::i18n::t("Reading this computer").into()
             },
         )
     });
     let meta_badge = if app.progress.errors > 0 {
-        format!(
+        crate::i18n::tf(
             "{elapsed} s · {} err",
-            widgets::human_count(app.progress.errors)
+            &[&(elapsed), &(widgets::human_count(app.progress.errors))],
         )
     } else {
-        format!("{elapsed} s")
+        crate::i18n::tf("{elapsed} s", &[&(elapsed)])
     };
     let path = if app.remote.is_some() {
         app.remote_progress.directory.as_deref()
@@ -3277,7 +3726,7 @@ fn indexing_progress(
         })
     };
     let full_path = path.map_or_else(
-        || "Waiting for first directory…".into(),
+        || crate::i18n::t("Waiting for first directory…").into(),
         |path| path.display().to_string(),
     );
     // Split by the scanned machine's rules: a Unix host's `a\b` is one name.
@@ -3366,15 +3815,22 @@ fn indexing_progress(
                         ),
                 )
                 .child(with_tooltip(
-                    button("cancel-scan", "Stop", ButtonVariant::Outline, cx)
-                        .tab_stop(false)
-                        .px(space::XS)
-                        .py(space::XXS)
-                        .on_click(cx.listener(|this, _, window, cx| {
+                    button(
+                        "cancel-scan",
+                        crate::i18n::t("Stop"),
+                        ButtonVariant::Outline,
+                        cx,
+                    )
+                    .tab_stop(false)
+                    .px(space::XS)
+                    .py(space::XXS)
+                    .on_click(cx.listener(
+                        |this, _, window, cx| {
                             this.cancel_scan(cx);
                             window.focus(&this.focus, cx);
-                        })),
-                    "Stop scan · Esc",
+                        },
+                    )),
+                    crate::i18n::t("Stop scan · Esc"),
                 )),
         )
         .child(
@@ -3390,7 +3846,7 @@ fn indexing_progress(
             panel.child(
                 button(
                     "indexing-auth-link",
-                    "Open login link",
+                    crate::i18n::t("Open login link"),
                     ButtonVariant::Outline,
                     cx,
                 )
@@ -3406,17 +3862,17 @@ fn indexing_progress(
                 .gap(space::SM)
                 .pt(space::XXS)
                 .child(stat(
-                    "Measured",
+                    crate::i18n::t("Measured"),
                     human_bytes(app.progress.bytes),
                     "indexing-bytes",
                 ))
                 .child(stat(
-                    "Files",
+                    crate::i18n::t("Files"),
                     widgets::human_count(app.progress.files),
                     "indexing-files",
                 ))
                 .child(stat(
-                    "Dirs",
+                    crate::i18n::t("Dirs"),
                     widgets::human_count(app.progress.dirs),
                     "indexing-dirs",
                 )),
@@ -3443,22 +3899,25 @@ fn find_field(app: &Disktree, theme: &Theme) -> Div {
     // What the text matches, said beside it as it is typed, and what Enter
     // and Escape will do with it.
     let (summary, hint) = match app.find.matches() {
-        None if app.find.is_searching() => ("searching…".to_string(), ""),
-        None => (String::new(), "type to filter"),
-        Some(matches) if matches.count == 0 => {
-            ("no matches".to_string(), "esc clears")
+        None if app.find.is_searching() => {
+            (crate::i18n::t("searching…").to_string(), "")
         }
+        None => (String::new(), crate::i18n::t("type to filter")),
+        Some(matches) if matches.count == 0 => (
+            crate::i18n::t("no matches").to_string(),
+            crate::i18n::t("esc clears"),
+        ),
         Some(matches) => (
-            format!(
+            crate::tf!(
                 "{} match{} · {}",
                 widgets::human_count(matches.count as u64),
                 if matches.count == 1 { "" } else { "es" },
                 human_bytes(matches.bytes)
             ),
             if applied {
-                "esc clears"
+                crate::i18n::t("esc clears")
             } else {
-                "enter shows only these"
+                crate::i18n::t("enter shows only these")
             },
         ),
     };
@@ -3489,7 +3948,7 @@ fn find_field(app: &Disktree, theme: &Theme) -> Div {
         .child(if query.is_empty() {
             div()
                 .text_color(theme.secondary.opacity(0.7))
-                .child("Filter by name")
+                .child(crate::i18n::t("Filter by name"))
         } else {
             div().text_color(theme.bright).child(query.to_owned())
         })
@@ -3561,12 +4020,12 @@ fn review(
         .bg(theme.inset);
 
     if items.is_empty() {
-        list = list.child(
-            div()
-                .p(space::XXL)
-                .text_color(theme.secondary)
-                .child("Nothing is marked. Go back and mark what should go."),
-        );
+        list =
+            list.child(div().p(space::XXL).text_color(theme.secondary).child(
+                crate::i18n::t(
+                    "Nothing is marked. Go back and mark what should go.",
+                ),
+            ));
     }
 
     for (index, item) in items.iter().take(LIST_LIMIT).enumerate() {
@@ -3593,10 +4052,7 @@ fn review(
                 .py(space::SM)
                 .text_size(text::CAPTION)
                 .text_color(theme.secondary)
-                .child(format!(
-                    "{} more are marked and will be removed too. Unmark them in the treemap.",
-                    items.len() - LIST_LIMIT
-                )),
+                .child(crate::tf!("{} more are marked and will be removed too. Unmark them in the treemap.", items.len() - LIST_LIMIT)),
         );
     }
 
@@ -3607,8 +4063,8 @@ fn review(
         .flex_1()
         .min_h_0()
         .child(screen_header(
-            "Review",
-            &format!(
+            crate::i18n::t("Review"),
+            &crate::tf!(
                 "{} marked \u{00b7} {} to free",
                 app.marks.len(),
                 human_bytes(plan.bytes())
@@ -3688,7 +4144,11 @@ fn mark_row(
                 ),
         )
         .children(covered.then(|| {
-            widgets::chip("Inside a marked directory", theme.secondary, cx)
+            widgets::chip(
+                crate::i18n::t("Inside a marked directory"),
+                theme.secondary,
+                cx,
+            )
         }))
         .children(
             blocked.map(|reason| widgets::chip(reason, theme.warning, cx)),
@@ -3715,7 +4175,7 @@ fn mark_row(
         .child(
             button(
                 ElementId::Name(SharedString::from(format!("unmark-{index}"))),
-                "Unmark",
+                crate::i18n::t("Unmark"),
                 ButtonVariant::Outline,
                 cx,
             )
@@ -3738,8 +4198,9 @@ fn review_summary(
     let reclaiming = plan.reclaim();
     // The part of the saving that lands elsewhere, said rather than added to
     // this volume's projection, so the two numbers cannot be confused.
-    let left_out = not_counted(plan)
-        .map(|left_out| widgets::row("Not counted here", left_out, cx));
+    let left_out = not_counted(plan).map(|left_out| {
+        widgets::row(crate::i18n::t("Not counted here"), left_out, cx)
+    });
     let trash = app.trash_backend.is_available();
 
     // One silhouette for one either-or choice, reversible option first.
@@ -3747,8 +4208,9 @@ fn review_summary(
     let mode = button_group(
         "removal-mode",
         vec![
-            ChoiceItem::new("trash", "Move to trash").disabled(!trash),
-            ChoiceItem::new("permanent", "Delete permanently"),
+            ChoiceItem::new("trash", crate::i18n::t("Move to trash"))
+                .disabled(!trash),
+            ChoiceItem::new("permanent", crate::i18n::t("Delete permanently")),
         ],
         Some(usize::from(app.removal_mode == RemovalMode::Permanent)),
         move |index, _, cx| {
@@ -3766,19 +4228,21 @@ fn review_summary(
     );
 
     let explanation = if app.remote.is_some() {
-        "Read-only SSH session. Export the selection; nothing is \
-         deleted here. Free space is sampled at scan time."
-            .to_string()
+        crate::i18n::t(
+            "Read-only SSH session. Export the selection; nothing is \
+         deleted here. Free space is sampled at scan time.",
+        )
+        .to_string()
     } else {
         match app.removal_mode {
-            RemovalMode::Trash => format!(
+            RemovalMode::Trash => crate::tf!(
                 "Recoverable from the trash until it is emptied. Uses {}.",
-                app.trash_backend.label()
+                crate::i18n::t(app.trash_backend.label())
             ),
-            RemovalMode::Permanent => {
-                "Deleted at once, like rm -rf. Nothing is recoverable."
-                    .to_string()
-            }
+            RemovalMode::Permanent => crate::i18n::t(
+                "Deleted at once, like rm -rf. Nothing is recoverable.",
+            )
+            .to_string(),
         }
     };
 
@@ -3797,7 +4261,7 @@ fn review_summary(
                 .flex()
                 .flex_col()
                 .gap(space::SM)
-                .child(widgets::section("What happens", cx))
+                .child(widgets::section(crate::i18n::t("What happens"), cx))
                 .children(app.remote.is_none().then_some(mode))
                 .child(
                     div()
@@ -3811,29 +4275,29 @@ fn review_summary(
                 .flex()
                 .flex_col()
                 .gap(space::SM)
-                .child(widgets::section("Totals", cx))
+                .child(widgets::section(crate::i18n::t("Totals"), cx))
                 .child(widgets::row(
-                    "Marked",
+                    crate::i18n::t("Marked"),
                     format!("{}", app.marks.len()),
                     cx,
                 ))
                 .child(widgets::row(
-                    "Acted on",
+                    crate::i18n::t("Acted on"),
                     format!("{}", plan.targets.len()),
                     cx,
                 ))
                 .child(widgets::row(
-                    "Nested, go with a parent",
+                    crate::i18n::t("Nested, go with a parent"),
                     format!("{}", plan.covered.len()),
                     cx,
                 ))
                 .child(widgets::row(
-                    "Kept back",
+                    crate::i18n::t("Kept back"),
                     format!("{}", plan.blocked.len()),
                     cx,
                 ))
                 .child(widgets::row(
-                    "Space freed",
+                    crate::i18n::t("Space freed"),
                     human_bytes(plan.bytes()),
                     cx,
                 ))
@@ -3846,7 +4310,7 @@ fn review_summary(
                 .flex()
                 .flex_col()
                 .gap(space::SM)
-                .child(widgets::section("Volume", cx))
+                .child(widgets::section(crate::i18n::t("Volume"), cx))
                 .child(widgets::space_meter(volume, reclaiming, cx)),
         );
     }
@@ -3870,7 +4334,7 @@ fn review_summary(
                 .flex()
                 .flex_col()
                 .gap(space::XS)
-                .child(widgets::section("Kept back", cx))
+                .child(widgets::section(crate::i18n::t("Kept back"), cx))
                 .child(blocked),
         );
     }
@@ -3896,7 +4360,7 @@ fn export_controls(
         .child(
             button(
                 "save-list",
-                "Save list\u{2026}",
+                crate::i18n::t("Save list\u{2026}"),
                 ButtonVariant::Secondary,
                 cx,
             )
@@ -3908,7 +4372,7 @@ fn export_controls(
         .child(
             button(
                 "copy-prompt",
-                "Copy as prompt",
+                crate::i18n::t("Copy as prompt"),
                 ButtonVariant::Secondary,
                 cx,
             )
@@ -3920,7 +4384,7 @@ fn export_controls(
         .child(
             button(
                 "save-script",
-                "Save delete script…",
+                crate::i18n::t("Save delete script…"),
                 ButtonVariant::Secondary,
                 cx,
             )
@@ -3932,7 +4396,7 @@ fn export_controls(
         .child(
             button(
                 "copy-script",
-                "Copy delete script",
+                crate::i18n::t("Copy delete script"),
                 ButtonVariant::Secondary,
                 cx,
             )
@@ -3952,14 +4416,20 @@ fn commit_controls(
     cx: &Context<'_, Disktree>,
 ) -> Div {
     let count = plan.targets.len();
-    let noun = if count == 1 { "item" } else { "items" };
+    let noun = crate::i18n::t(if count == 1 { "item" } else { "items" });
     let (label, variant) = match app.removal_mode {
         RemovalMode::Trash => (
-            format!("Move {count} {noun} to trash"),
+            crate::i18n::tf(
+                "Move {count} {noun} to trash",
+                &[&(count), &(noun)],
+            ),
             ButtonVariant::Primary,
         ),
         RemovalMode::Permanent => (
-            format!("Delete {count} {noun}\u{2026}"),
+            crate::i18n::tf(
+                "Delete {count} {noun}\u{2026}",
+                &[&(count), &(noun)],
+            ),
             ButtonVariant::Danger,
         ),
     };
@@ -3973,13 +4443,17 @@ fn commit_controls(
         .justify_end()
         .gap(space::SM)
         .child(
-            button("back", "Back", ButtonVariant::Secondary, cx).on_click(
-                cx.listener(|this, _, window, cx| {
-                    this.screen = Screen::Explore;
-                    cx.notify();
-                    window.focus(&this.focus, cx);
-                }),
-            ),
+            button(
+                "back",
+                crate::i18n::t("Back"),
+                ButtonVariant::Secondary,
+                cx,
+            )
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.screen = Screen::Explore;
+                cx.notify();
+                window.focus(&this.focus, cx);
+            })),
         )
         .child(
             button("commit", label, variant, cx)
@@ -3997,8 +4471,8 @@ fn review_footer(
     cx: &Context<'_, Disktree>,
 ) -> Div {
     let commit = match app.removal_mode {
-        RemovalMode::Trash => "move to trash",
-        RemovalMode::Permanent => "delete\u{2026}",
+        RemovalMode::Trash => crate::i18n::t("move to trash"),
+        RemovalMode::Permanent => crate::i18n::t("delete\u{2026}"),
     };
     div()
         .flex()
@@ -4024,18 +4498,18 @@ fn review_footer(
                 .is_none()
                 .then(|| key_hint("p", "permanent", "p", cx)),
         )
-        .child(key_hint("e", "save script", "e", cx))
-        .child(key_hint("y", "copy script", "y", cx))
-        .child(key_hint("!", "unmark all", "!", cx))
-        .child(key_hint("s", "save list", "s", cx))
-        .child(key_hint("a", "copy as prompt", "a", cx))
+        .child(key_hint("e", crate::i18n::t("save script"), "e", cx))
+        .child(key_hint("y", crate::i18n::t("copy script"), "y", cx))
+        .child(key_hint("!", crate::i18n::t("unmark all"), "!", cx))
+        .child(key_hint("s", crate::i18n::t("save list"), "s", cx))
+        .child(key_hint("a", crate::i18n::t("copy as prompt"), "a", cx))
         .child(key_hint("esc", "back", "escape", cx))
         .child(div().flex_1())
         .child(
             div()
                 .text_size(text::CAPTION)
                 .text_color(theme.secondary)
-                .child(format!(
+                .child(crate::tf!(
                     "{} available",
                     app.space.map_or_else(
                         || "?".into(),
@@ -4117,8 +4591,8 @@ fn running(app: &Disktree, cx: &gpui_kit::Context<'_, Disktree>) -> Div {
         .flex_1()
         .min_h_0()
         .child(screen_header(
-            "Removing",
-            &format!("{} of {} done", done, summary.total),
+            crate::i18n::t("Removing"),
+            &crate::tf!("{} of {} done", done, summary.total),
             &theme,
             cx,
         ))
@@ -4132,7 +4606,7 @@ fn running(app: &Disktree, cx: &gpui_kit::Context<'_, Disktree>) -> Div {
                 .min_h_0()
                 .child(widgets::meter_row(
                     "progress",
-                    format!(
+                    crate::tf!(
                         "{} removed · {} to free",
                         summary.removed,
                         human_bytes(summary.bytes)
@@ -4160,7 +4634,11 @@ fn running(app: &Disktree, cx: &gpui_kit::Context<'_, Disktree>) -> Div {
                 .py(space::SM)
                 .border_t_1()
                 .border_color(theme.divider())
-                .child(widgets::hint("esc", "stop after the current item", cx)),
+                .child(widgets::hint(
+                    "esc",
+                    crate::i18n::t("stop after the current item"),
+                    cx,
+                )),
         )
 }
 
@@ -4207,11 +4685,11 @@ fn done(app: &Disktree, cx: &gpui_kit::Context<'_, Disktree>) -> Div {
                 .gap(space::XXL)
                 .child(widgets::stat_colored(
                     "removed",
-                    format!("{} items", summary.removed),
+                    crate::tf!("{} items", summary.removed),
                     theme.success,
                     cx,
                 ))
-                .child(widgets::stat("bytes claimed", human_bytes(summary.bytes), cx))
+                .child(widgets::stat(crate::i18n::t("bytes claimed"), human_bytes(summary.bytes), cx))
                 .child(widgets::stat_colored(
                     "failed",
                     format!("{}", summary.failed),
@@ -4227,7 +4705,7 @@ fn done(app: &Disktree, cx: &gpui_kit::Context<'_, Disktree>) -> Div {
                     let bytes = u64::try_from(delta.unsigned_abs())
                         .expect("difference of two u64 readings");
                     widgets::stat_colored(
-                        "volume freed",
+                        crate::i18n::t("volume freed"),
                         format!("{sign}{}", human_bytes(bytes)),
                         if delta >= 0 { theme.success } else { theme.warning },
                         cx,
@@ -4238,7 +4716,7 @@ fn done(app: &Disktree, cx: &gpui_kit::Context<'_, Disktree>) -> Div {
             div()
                 .text_size(text::CAPTION)
                 .text_color(theme.secondary)
-                .child("The treemap is being re-scanned so the numbers on screen match the disk again."),
+                .child(crate::i18n::t("The treemap is being re-scanned so the numbers on screen match the disk again.")),
         );
 
     if let Some(space) = app.space {
@@ -4247,7 +4725,7 @@ fn done(app: &Disktree, cx: &gpui_kit::Context<'_, Disktree>) -> Div {
     if app.is_indexing() {
         body = body.child(widgets::meter_row(
             "re-scanning",
-            format!("{} files", widgets::human_count(app.progress.files)),
+            crate::tf!("{} files", widgets::human_count(app.progress.files)),
             0.0,
             theme.accent,
             cx,
@@ -4256,7 +4734,10 @@ fn done(app: &Disktree, cx: &gpui_kit::Context<'_, Disktree>) -> Div {
     if summary.failed > 0 {
         body = body
             .child(separator(cx))
-            .child(widgets::section("what could not be removed", cx))
+            .child(widgets::section(
+                crate::i18n::t("what could not be removed"),
+                cx,
+            ))
             .child(failures);
     }
 
@@ -4265,7 +4746,12 @@ fn done(app: &Disktree, cx: &gpui_kit::Context<'_, Disktree>) -> Div {
         .flex_col()
         .flex_1()
         .min_h_0()
-        .child(screen_header("Done", "removal finished", &theme, cx))
+        .child(screen_header(
+            crate::i18n::t("Done"),
+            crate::i18n::t("removal finished"),
+            &theme,
+            cx,
+        ))
         .child(body)
         .child(
             div()
@@ -4279,12 +4765,19 @@ fn done(app: &Disktree, cx: &gpui_kit::Context<'_, Disktree>) -> Div {
                 .border_color(theme.divider())
                 .child(
                     // An acknowledgement: the result is already on screen.
-                    button("continue", "Done", ButtonVariant::Primary, cx)
-                        .on_click(cx.listener(|this, _, window, cx| {
+                    button(
+                        "continue",
+                        crate::i18n::t("Done"),
+                        ButtonVariant::Primary,
+                        cx,
+                    )
+                    .on_click(cx.listener(
+                        |this, _, window, cx| {
                             this.screen = Screen::Explore;
                             cx.notify();
                             window.focus(&this.focus, cx);
-                        })),
+                        },
+                    )),
                 )
                 .child(widgets::hint("enter", "continue", cx)),
         )
@@ -4397,9 +4890,12 @@ fn card_surface(cx: &gpui_kit::App) -> Div {
 /// at the pointer, over the button itself.
 fn history_card(app: &Disktree, back: bool, cx: &gpui_kit::App) -> Div {
     let (label, keys) = if back {
-        ("Back", "alt \u{2190} \u{00b7} side button")
+        (crate::i18n::t("Back"), "alt \u{2190} \u{00b7} side button")
     } else {
-        ("Forward", "alt \u{2192} \u{00b7} side button")
+        (
+            crate::i18n::t("Forward"),
+            "alt \u{2192} \u{00b7} side button",
+        )
     };
     let card = app
         .history_target(back)
@@ -4409,7 +4905,10 @@ fn history_card(app: &Disktree, back: bool, cx: &gpui_kit::App) -> Div {
         .map(|surface| match card {
             Some(card) => surface.child(card),
             // Nowhere to go: the button is disabled; say what it is for.
-            None => surface.child(format!("{label} \u{00b7} {keys}")),
+            None => surface.child(crate::i18n::tf(
+                "{label} \u{00b7} {keys}",
+                &[&(label), &(keys)],
+            )),
         })
 }
 
@@ -4418,9 +4917,9 @@ pub fn hover_tooltip(app: &Disktree, cx: &gpui_kit::App) -> Option<Div> {
     let crumbs = app.hovered.as_deref()?;
     let is_dir = app.node_at(crumbs)?.is_dir();
     let keys = if is_dir {
-        "space mark · enter open"
+        crate::i18n::t("space mark · enter open")
     } else {
-        "space mark"
+        crate::i18n::t("space mark")
     };
     node_card(app, crumbs, keys, cx)
 }
@@ -4510,7 +5009,7 @@ fn node_card(
             div()
                 .text_size(text::CAPTION)
                 .text_color(theme.secondary)
-                .child(format!(
+                .child(crate::tf!(
                     "{} files · {} dirs · {} direct",
                     widgets::human_count(node.files()),
                     widgets::human_count(
@@ -4525,33 +5024,44 @@ fn node_card(
     match app.tile_freshness(crumbs) {
         treemap_view::TileFreshness::Fresh => {}
         treemap_view::TileFreshness::Stale => {
-            badges = badges.child(widgets::chip("Stale", theme.secondary, cx));
+            badges = badges.child(widgets::chip(
+                crate::i18n::t("Stale"),
+                theme.secondary,
+                cx,
+            ));
         }
         treemap_view::TileFreshness::Scheduled => {
             badges = badges.child(widgets::chip(
-                "Queued for refresh",
+                crate::i18n::t("Queued for refresh"),
                 theme.secondary,
                 cx,
             ));
         }
         treemap_view::TileFreshness::Updating => {
             badges = badges.child(widgets::chip(
-                "Refreshing…",
+                crate::i18n::t("Refreshing…"),
                 theme.foreground,
                 cx,
             ));
         }
     }
     if hidden {
-        badges = badges.child(widgets::chip("Hidden", theme.secondary, cx));
+        badges = badges.child(widgets::chip(
+            crate::i18n::t("Hidden"),
+            theme.secondary,
+            cx,
+        ));
     }
     if marked {
-        badges =
-            badges.child(widgets::chip("Marked for removal", theme.danger, cx));
+        badges = badges.child(widgets::chip(
+            crate::i18n::t("Marked for removal"),
+            theme.danger,
+            cx,
+        ));
     }
     if let Some(ancestor) = covered {
         badges = badges.child(widgets::chip(
-            format!("Inside marked {ancestor}"),
+            crate::i18n::tf("Inside marked {ancestor}", &[&(ancestor)]),
             theme.secondary,
             cx,
         ));
@@ -4599,60 +5109,89 @@ fn help_overlay(app: &Disktree, cx: &Context<'_, Disktree>) -> Stateful<Div> {
     // Sentence case, and the tile a key acts on is always the one under the
     // pointer if the pointer moved last, else the keyboard selection.
     let rows = [
-        ("space / x", "Mark or unmark the tile you point at"),
-        (MODIFIER_CLICK, "Mark without moving the selection"),
-        ("enter", "Open that directory, at any depth"),
-        ("\u{232b} / esc", "Go up one directory"),
+        (
+            "space / x",
+            crate::i18n::t("Mark or unmark the tile you point at"),
+        ),
+        (
+            MODIFIER_CLICK,
+            crate::i18n::t("Mark without moving the selection"),
+        ),
+        ("enter", crate::i18n::t("Open that directory, at any depth")),
+        ("\u{232b} / esc", crate::i18n::t("Go up one directory")),
         (
             "alt \u{2190} / \u{2192}",
-            "Back or forward, as do the mouse's side buttons",
+            crate::i18n::t("Back or forward, as do the mouse's side buttons"),
         ),
         (
             "\u{2190} \u{2191} \u{2193} \u{2192}",
-            "Move between tiles at this level",
+            crate::i18n::t("Move between tiles at this level"),
         ),
-        ("tab", "Next largest sibling"),
-        ("scroll", "Zoom toward a directory, then go into it"),
-        ("shift-scroll", "Pan the magnified view"),
-        ("[ / ]", "Draw fewer or more levels at once"),
-        ("- / = / 0", "Magnify, shrink, or reset the view"),
-        (MODIFIER_ZOOM, "Interface zoom"),
+        ("tab", crate::i18n::t("Next largest sibling")),
+        (
+            "scroll",
+            crate::i18n::t("Zoom toward a directory, then go into it"),
+        ),
+        ("shift-scroll", crate::i18n::t("Pan the magnified view")),
+        ("[ / ]", crate::i18n::t("Draw fewer or more levels at once")),
+        (
+            "- / = / 0",
+            crate::i18n::t("Magnify, shrink, or reset the view"),
+        ),
+        (MODIFIER_ZOOM, crate::i18n::t("Interface zoom")),
         (
             "/",
-            "Filter by name: only matches keep their colour; enter shows only them",
+            crate::i18n::t(
+                "Filter by name: only matches keep their colour; enter shows only them",
+            ),
         ),
-        ("c", "Review the marked list"),
-        ("t", "Size, files or age: what areas and colours say"),
-        ("r", "Scan again from the same root"),
-        ("esc", "Stop a scan in progress"),
-        ("v", "Scan another volume"),
-        (MODIFIER_OPEN, "Choose another directory to scan"),
+        ("c", crate::i18n::t("Review the marked list")),
+        (
+            "t",
+            crate::i18n::t("Size, files or age: what areas and colours say"),
+        ),
+        ("r", crate::i18n::t("Scan again from the same root")),
+        ("esc", crate::i18n::t("Stop a scan in progress")),
+        ("v", crate::i18n::t("Scan another volume")),
+        (
+            MODIFIER_OPEN,
+            crate::i18n::t("Choose another directory to scan"),
+        ),
         (
             MODIFIER_PATH,
-            "Type or paste a path; a click beside the trail does too",
+            crate::i18n::t(
+                "Type or paste a path; a click beside the trail does too",
+            ),
         ),
-        ("g", "The whole disk; click any directory above to widen"),
-        ("d", "Disk usage or apparent size"),
-        ("i", "Include or skip hidden entries"),
-        ("p", "Show or hide the selection line"),
+        (
+            "g",
+            crate::i18n::t(
+                "The whole disk; click any directory above to widen",
+            ),
+        ),
+        ("d", crate::i18n::t("Disk usage or apparent size")),
+        ("i", crate::i18n::t("Include or skip hidden entries")),
+        ("p", crate::i18n::t("Show or hide the selection line")),
         (
             "o",
             if cfg!(target_os = "macos") {
-                "Show it in Finder"
+                crate::i18n::t("Show it in Finder")
             } else if cfg!(windows) {
-                "Show it in File Explorer"
+                crate::i18n::t("Show it in File Explorer")
             } else {
-                "Show it in the file manager"
+                crate::i18n::t("Show it in the file manager")
             },
         ),
-        ("q", "Quit"),
+        ("q", crate::i18n::t("Quit")),
         ("", ""),
         (
-            "Review screen",
-            "m trash \u{00b7} p permanent \u{00b7} ! unmark all \u{00b7} s save list \u{00b7} a copy as prompt",
+            crate::i18n::t("Review screen"),
+            crate::i18n::t(
+                "m trash \u{00b7} p permanent \u{00b7} ! unmark all \u{00b7} s save list \u{00b7} a copy as prompt",
+            ),
         ),
-        ("", "enter commits \u{00b7} esc goes back"),
-        ("", "A permanent deletion always asks first"),
+        ("", crate::i18n::t("enter commits \u{00b7} esc goes back")),
+        ("", crate::i18n::t("A permanent deletion always asks first")),
     ];
 
     let mut keys = div().flex().flex_col().gap(space::SM);
@@ -4695,7 +5234,7 @@ fn help_overlay(app: &Disktree, cx: &Context<'_, Disktree>) -> Stateful<Div> {
         .child(page_header(
             "help-close",
             gpui_omarchy::IconName::Keyboard,
-            "Keyboard and mouse",
+            crate::i18n::t("Keyboard and mouse"),
             close,
             cx,
         ))
@@ -4704,10 +5243,10 @@ fn help_overlay(app: &Disktree, cx: &Context<'_, Disktree>) -> Stateful<Div> {
             div()
                 .text_size(text::CAPTION)
                 .text_color(theme.secondary)
-                .child(format!(
+                .child(crate::tf!(
                     "?, esc or a click outside closes \u{00b7} {} \u{00b7} {}",
                     app.root_path.display(),
-                    app.options.metric.label()
+                    crate::i18n::t(app.options.metric.label())
                 )),
         );
     modal("help", &theme, card, close, cx)

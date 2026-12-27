@@ -97,6 +97,10 @@ pub mod size {
     pub const SOURCE_VIEWPORT_FRACTION: f32 = 0.92;
     /// The keyboard overlay.
     pub const HELP: Rems = Rems(32.5);
+    /// The top bar's drive menu.
+    pub const DRIVE_MENU: Rems = Rems(20.0);
+    /// The top bar's language menu, and its switch button's least width.
+    pub const LANG_MENU: Rems = Rems(9.0);
     /// The key column of the keyboard overlay.
     pub const KEY_LANE: Rems = Rems(7.0);
 }

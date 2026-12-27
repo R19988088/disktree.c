@@ -2,6 +2,12 @@
 
 All notable changes to disktree are documented here.
 
+## [Unreleased]
+
+### Added
+- **Top-bar drive selector (Windows):** lists the local drive letters with their free space and switches the scan to the chosen drive without opening the location picker. The menu takes the keyboard while open (arrows, Home/End, Enter, Esc).
+- **Interface language:** English and Simplified Chinese (`简体中文`), switched from a menu at the top bar's right end. The choice applies immediately and is saved in `language` beside the SSH host list; until one is chosen the system language decides.
+
 ## [1.6.0] - 2026-12-05
 
 ### Highlights

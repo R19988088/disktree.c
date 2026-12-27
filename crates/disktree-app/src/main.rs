@@ -10,7 +10,15 @@
 // the console of a terminal it was started from, so `--help` and errors still
 // reach one. Ignored elsewhere.
 #![windows_subsystem = "windows"]
+// The interface's English text carries `{name}` placeholders for
+// `i18n::tf` to fill; clippy takes any such literal for a stray `format!`.
+#![allow(
+    clippy::literal_string_with_formatting_args,
+    reason = "i18n::tf templates use format-like placeholders"
+)]
 
+#[macro_use]
+mod i18n;
 mod app_menu;
 mod appearance;
 mod git;
@@ -99,6 +107,7 @@ fn run() -> Result<()> {
     if extract_scanner()? {
         return Ok(());
     }
+    i18n::init();
     let args = parse_args(std::env::args_os().skip(1))?;
 
     if args.check {

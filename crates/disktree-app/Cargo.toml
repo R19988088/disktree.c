@@ -23,6 +23,7 @@ async-channel = "2"
 dunce = "1.0.5"
 notify = "7"
 rustc-hash = { workspace = true }
+sys-locale = "0.3.2"
 tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]

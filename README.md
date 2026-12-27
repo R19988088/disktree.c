@@ -160,6 +160,13 @@ disktree ~/src      # or any directory
 disktree --help     # options: apparent size, follow links, skip hidden, …
 ```
 
+On Windows the top bar has a **drive menu** left of the source button: it
+lists the local drive letters with their free space and switches the scan to
+the one picked. The menu at the far right of the top bar switches the
+interface between **English** and **简体中文**; the choice is saved beside the
+SSH host list and applies at once. Until one is chosen, the system language
+decides.
+
 ### Servers over SSH (read-only)
 
 ```sh
@@ -411,6 +418,10 @@ the same work with ctrl, with F5 to rescan too.
 
 The key list closes with `esc`, its Close button, or a click outside it.
 
+An open drive or language menu takes the keyboard until it closes: the arrow
+keys (or `j` `k`) and Home/End move, Enter or Space picks, `esc` closes, and
+any other key closes it before acting on the screen underneath.
+
 Every hint in the bar along the bottom is also a button for its key, on the
 review screen as well; `hjkl` is four keys and stays a label.
 
@@ -542,6 +553,10 @@ The same program, with Windows' answers to the questions above:
   without regard to case, as Windows compares them.
 - **Hidden** means a name starting with a dot, or the hidden attribute, so
   `-H` drops `AppData` as Explorer hides it.
+- **Drives** can be switched from the top bar: its drive button lists every
+  local drive letter with free space, and pointing at one and pressing Enter
+  or clicking it scans that whole drive. `v` still lists mounted folders and
+  SSH sources.
 - **The theme** follows Windows' light or dark setting, since there is no
   Omarchy theme to follow. It does on macOS too, and on GNOME and KDE.
 

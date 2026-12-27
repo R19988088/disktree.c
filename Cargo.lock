@@ -1615,6 +1615,7 @@ dependencies = [
  "gpui-omarchy",
  "notify",
  "rustc-hash 2.1.3",
+ "sys-locale",
  "tempfile",
  "windows-sys 0.61.2",
 ]

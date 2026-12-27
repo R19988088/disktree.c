@@ -3035,3 +3035,92 @@ fn a_click_on_a_key_hint_does_what_the_key_does(cx: &mut TestAppContext) {
     click(cx, "key-back");
     assert_eq!(read(&view, cx, |app| app.screen), Screen::Explore);
 }
+
+/// The top bar lists the local drives on Windows and opens a menu of them;
+/// the menu takes the keyboard while open and Escape gives it back.
+#[gpui_kit::test]
+fn the_top_bar_offers_local_drives_to_switch_to(cx: &mut TestAppContext) {
+    cx.update(init_theme);
+    let temp = fixture();
+    let (view, cx) = view_over(temp.path(), cx);
+    cx.simulate_resize(gpui_kit::size(px(1400.), px(900.)));
+    cx.update(|window, _| window.set_rem_size(px(16.)));
+    draw(cx);
+
+    if !cfg!(windows) {
+        assert!(cx.debug_bounds("drive-picker").is_none());
+        return;
+    }
+    assert!(cx.debug_bounds("drive-picker").is_some());
+    let toggle = cx.debug_bounds("drive-toggle").expect("drive button");
+    cx.simulate_click(toggle.center(), gpui_kit::Modifiers::none());
+    draw(cx);
+    let menu = read(&view, cx, |app| app.drive_menu);
+    assert!(menu.is_some(), "the menu opens on the current drive");
+    assert!(cx.debug_bounds("drive-menu").is_some());
+    assert!(cx.debug_bounds("drive-0").is_some());
+    // One step moves the highlight and the arrows never leave the list.
+    press(cx, "down");
+    press(cx, "up");
+    press(cx, "escape");
+    assert!(read(&view, cx, |app| app.drive_menu.is_none()));
+    assert!(cx.debug_bounds("drive-menu").is_none());
+
+    // Picking another drive starts the scan there.
+    let target = dunce::canonicalize(temp.path().join("junk")).unwrap();
+    let here = read(&view, cx, Disktree::current_drive)
+        .expect("a local scan knows its drive");
+    update(&view, cx, |app, _| {
+        app.drives = vec![
+            Volume {
+                point: here.clone(),
+                device: None,
+                space: None,
+            },
+            Volume {
+                point: target.clone(),
+                device: None,
+                space: None,
+            },
+        ];
+        app.drive_menu = Some(1);
+    });
+    draw(cx);
+    assert!(cx.debug_bounds("drive-check").is_some());
+    press(cx, "enter");
+    assert!(read(&view, cx, |app| app.drive_menu.is_none()));
+    assert_eq!(read(&view, cx, |app| app.root_path.clone()), target);
+    finish_scan(&view, cx);
+    assert!(read(&view, cx, |app| app.tree().is_some()));
+}
+
+/// The language switch sits at the right end of the top bar, opens a menu of
+/// the languages the app speaks, and takes the keyboard while open.
+#[gpui_kit::test]
+fn the_language_menu_opens_moves_and_closes(cx: &mut TestAppContext) {
+    cx.update(init_theme);
+    let temp = fixture();
+    let (view, cx) = view_over(temp.path(), cx);
+    draw(cx);
+    assert!(cx.debug_bounds("language-picker").is_some());
+    let toggle = cx.debug_bounds("language-toggle").expect("language button");
+    cx.simulate_click(toggle.center(), gpui_kit::Modifiers::none());
+    draw(cx);
+    assert!(read(&view, cx, |app| app.lang_menu.is_some()));
+    assert!(cx.debug_bounds("language-menu").is_some());
+    assert!(cx.debug_bounds("language-0").is_some());
+    assert!(cx.debug_bounds("language-1").is_some());
+    press(cx, "down");
+    press(cx, "up");
+    // Enter on the language already in force changes nothing and closes.
+    press(cx, "enter");
+    assert!(read(&view, cx, |app| app.lang_menu.is_none()));
+    assert!(cx.debug_bounds("language-menu").is_none());
+
+    let toggle = cx.debug_bounds("language-toggle").expect("language button");
+    cx.simulate_click(toggle.center(), gpui_kit::Modifiers::none());
+    draw(cx);
+    assert!(read(&view, cx, |app| app.lang_menu.is_some()));
+    press(cx, "escape");
+    assert!(read(&view, cx, |app| app.lang_menu.is_none()));
+}
