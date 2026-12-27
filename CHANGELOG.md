@@ -4,6 +4,10 @@ All notable changes to disktree are documented here.
 
 ## [Unreleased]
 
+### Changed
+- **Windows starts as administrator by default:** when launched without administrator rights the desktop app reopens itself through the UAC prompt and closes the original window (the CLI is unchanged).
+- **Removed the explore screen's bottom key-hint bar**; all shortcuts and the `?` key list keep working.
+
 ### Added
 - **Left directory tree:** a TreeSize-style folder tree on wide windows with the current full path above it. It lists folders from the disk immediately instead of waiting for the first scan to finish (sizes show `…` until measured), and clicking a folder while scanning starts the scan there. Clicking a folder navigates the treemap; selecting a folder or a file inside one in the treemap expands its ancestors, highlights its folder and scrolls the tree to it.
 - **Top-bar drive selector (Windows):** lists the local drive letters with their free space and switches the scan to the chosen drive without opening the location picker. The menu takes the keyboard while open (arrows, Home/End, Enter, Esc).

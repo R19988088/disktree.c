@@ -103,6 +103,20 @@ fn main() -> Result<()> {
     outcome
 }
 
+/// Relaunch through the UAC prompt when the window would start without
+/// administrator rights, so every desktop session runs elevated by default.
+#[cfg(windows)]
+fn ensure_administrator() -> Result<()> {
+    if disktree_core::access::administrator() != Some(false) {
+        return Ok(());
+    }
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    disktree_core::access::restart_as_administrator(&args)
+        .context("start disktree as administrator")?;
+    // The elevated instance is starting in a new process.
+    std::process::exit(0);
+}
+
 fn run() -> Result<()> {
     if extract_scanner()? {
         return Ok(());
@@ -141,6 +155,9 @@ fn run() -> Result<()> {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
     }
+
+    #[cfg(windows)]
+    ensure_administrator()?;
 
     // When the app executable is reached through the command-line symlink,
     // cmux sends SIGTERM to its foreground process group as AppKit takes

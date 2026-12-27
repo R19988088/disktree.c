@@ -432,8 +432,10 @@ An open drive or language menu takes the keyboard until it closes: the arrow
 keys (or `j` `k`) and Home/End move, Enter or Space picks, `esc` closes, and
 any other key closes it before acting on the screen underneath.
 
-Every hint in the bar along the bottom is also a button for its key, on the
-review screen as well; `hjkl` is four keys and stays a label.
+The explore screen has no key-hint bar along the bottom; the shortcuts above
+work as keys, and `?` still opens the key list. On the review screen the
+footer hints remain buttons for their keys; `hjkl` is four keys and stays a
+label.
 
 On the review screen: `m` trash, `p` permanent, `!` unmark all, `enter`
 commits, `esc` goes back. Or hand the list on instead of acting on it: `s`
@@ -545,11 +547,14 @@ The same program, with Windows' answers to the questions above:
   `-l`, whose links the table does not follow. disktree flushes the volume
   after its own removals so the rescan shows them; changes other programs
   made seconds before may not show yet.
-  Started without admin rights, disktree walks as before. On a whole NTFS
-  drive without `-l`, or once Windows refuses the walk a folder, the side
-  panel offers **Restart as Administrator**, which reopens the same folder
-  and options through the UAC prompt; during a widening scan, the wider
-  folder being scanned.
+  On Windows the desktop app starts elevated by default: if it is opened
+  without administrator rights it relaunches itself through the UAC prompt
+  and the original window closes; the `disktree` command-line tool and
+  `--help` are unaffected. Started without admin rights for any other
+  reason, it walks as before; on a whole NTFS drive without `-l`, or once
+  Windows refuses the walk a folder, the side panel offers **Restart as
+  Administrator**, which reopens the same folder and options through the
+  UAC prompt; during a widening scan, the wider folder being scanned.
 - **Move to trash** is the Recycle Bin, through the shell, which asks
   before destroying anything it cannot recycle.
 - **Refused besides the rules below:** Windows, Program Files and

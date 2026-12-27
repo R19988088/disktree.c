@@ -1109,7 +1109,6 @@ fn explore(
                 .py(space::SM)
                 .child(indexing_compact(app, &theme, cx))
         }))
-        .child(key_bar(app, &theme, cx))
 }
 
 /// The selection, when it is a checkout git can say something about.
@@ -3693,89 +3692,7 @@ fn review_button(
         .child(gpui_omarchy::keycap("c", cx))
 }
 
-// ── key bar ─────────────────────────────────────────────────────────────
-
-/// The keys, quietly: outlines and light labels, there when needed. The key
-/// to every other key and the scan's own numbers hold the trailing edge.
-fn key_bar(app: &Disktree, theme: &Theme, cx: &Context<'_, Disktree>) -> Div {
-    // Most useful first, so a narrow window clips the least useful. Each
-    // is a button for the key it names, for a hand already on the mouse;
-    // the last column is that key as the bindings spell it. Moving between
-    // tiles is four keys and no one click, so it stays a label.
-    let hints: [(&str, &str, Option<&str>); 11] = [
-        ("space", "mark", Some("space")),
-        ("enter", "open", Some("enter")),
-        ("\u{232b}", "up", Some("backspace")),
-        ("c", "review", Some("c")),
-        ("hjkl", "move", None),
-        ("/", "filter", Some("/")),
-        ("[ ]", "depth", Some("[ ]")),
-        ("t", "mode", Some("t")),
-        ("0", "reset", Some("0")),
-        ("v", "volumes", Some("v")),
-        ("r", "rescan", Some("r")),
-    ];
-    let mut lane = div()
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap(space::LG)
-        .flex_1()
-        .min_w_0()
-        .overflow_hidden();
-    for (keys, label, key) in hints {
-        lane = lane.child(match key {
-            Some(key) => key_hint(keys, label, key, cx).into_any_element(),
-            None => widgets::hint(keys, hint_label(label), cx)
-                .flex_shrink_0()
-                .into_any_element(),
-        });
-    }
-
-    let mut row = div()
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap(space::LG)
-        .px(space::LG)
-        .py(space::XS)
-        .border_t_1()
-        .border_color(theme.divider())
-        .child(lane);
-    if (app.view.scale - 1.0).abs() > 0.01 {
-        row = row.child(
-            div()
-                .flex_shrink_0()
-                .text_size(text::CAPTION)
-                .text_color(theme.secondary)
-                .child(format!("{:.1}\u{00d7}", app.view.scale)),
-        );
-    }
-    let scan = if app.is_indexing() {
-        crate::i18n::t("Indexing · incomplete").to_string()
-    } else if app.progress.cancelled {
-        crate::tf!(
-            "scan cancelled \u{00b7} {} entries \u{00b7} r scans again",
-            widgets::human_count(app.progress.files)
-        )
-    } else {
-        let elapsed = app.scan_elapsed.map_or_else(String::new, |time| {
-            format!(" \u{00b7} {:.1} s", time.as_secs_f32())
-        });
-        crate::i18n::tf(
-            "scan {} entries{elapsed}",
-            &[&(widgets::human_count(app.progress.files)), &(elapsed)],
-        )
-    };
-    row.child(key_hint("?", crate::i18n::t("all keys"), "?", cx))
-        .child(
-            div()
-                .flex_shrink_0()
-                .text_size(text::CAPTION)
-                .text_color(theme.secondary.opacity(0.7))
-                .child(scan),
-        )
-}
+// ── key hints ───────────────────────────────────────────────────────────
 
 /// A key hint that is also a button: a click does what `key` does, and the
 /// keyboard goes back to where that leaves it.
