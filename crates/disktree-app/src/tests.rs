@@ -3202,12 +3202,18 @@ fn left_tree_and_treemap_jump_to_each_other(cx: &mut TestAppContext) {
             clicked[..clicked.len() - 1].to_vec()
         }
     });
+    let expected_path = read(&view, cx, |app| {
+        app.path_at(&expected).expect("expected path")
+    });
     assert_eq!(
         read(&view, cx, |app| app.left_highlight.clone()),
-        Some(expected)
+        Some(expected_path)
     );
     assert!(
-        read(&view, cx, |app| app.left_expanded.contains(&vec![junk])),
+        read(&view, cx, |app| {
+            app.path_at(&[junk])
+                .is_some_and(|path| app.left_expanded.contains(&path))
+        }),
         "the highlighted directory's parent is opened"
     );
     assert!(cx.debug_bounds("left-tree-selected").is_some());
@@ -3235,4 +3241,52 @@ fn left_tree_and_treemap_jump_to_each_other(cx: &mut TestAppContext) {
     cx.simulate_click(bounds.center(), Modifiers::none());
     draw(cx);
     assert!(read(&view, cx, |app| app.crumbs.is_empty()));
+}
+
+/// The left tree comes from the disk immediately, not from the finished
+/// scan: before the first tree exists it lists the root's folders with
+/// unknown sizes and folds/opens them like usual.
+#[gpui_kit::test]
+fn left_tree_shows_folders_before_the_scan_finishes(cx: &mut TestAppContext) {
+    use gpui_kit::Modifiers;
+
+    cx.update(init_theme);
+    let temp = fixture();
+    let (view, cx) = view_over(temp.path(), cx);
+    cx.simulate_resize(gpui_kit::size(px(1400.), px(900.)));
+    cx.update(|window, _| window.set_rem_size(px(16.)));
+    draw(cx);
+
+    // Drop the scanned tree, as while the first scan is still running.
+    update(&view, cx, |app, _| {
+        app.tree = None;
+        app.crumbs.clear();
+        app.selected = None;
+    });
+    draw(cx);
+
+    assert!(cx.debug_bounds("left-tree").is_some());
+    assert!(cx.debug_bounds("left-tree-row-root").is_some());
+    let rows = read(&view, cx, Disktree::left_rows);
+    let junk = rows
+        .iter()
+        .find(|row| row.name == "junk")
+        .expect("disk folders are listed at once");
+    assert_eq!(junk.value, None);
+    assert!(junk.has_children);
+    assert!(rows.iter().any(|row| row.name == "keep"));
+
+    // The live root folds and opens like the scanned one.
+    let bounds = cx
+        .debug_bounds("left-tree-root-chevron")
+        .expect("root chevron");
+    cx.simulate_click(bounds.center(), Modifiers::none());
+    draw(cx);
+    assert_eq!(read(&view, cx, |app| app.left_rows().len()), 1);
+    let bounds = cx
+        .debug_bounds("left-tree-root-chevron")
+        .expect("root chevron");
+    cx.simulate_click(bounds.center(), Modifiers::none());
+    draw(cx);
+    assert!(read(&view, cx, |app| app.left_rows().len()) >= 3);
 }

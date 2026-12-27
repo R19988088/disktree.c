@@ -1023,9 +1023,11 @@ fn explore(
     if panel && let Some(path) = selection_checkout(app) {
         app.ensure_git(&path, cx);
     }
-    // The TreeSize-style directory tree on the left: shown once the scan
-    // has a tree and the window has room for it beside the mosaic and panel.
-    let left_shown = app.tree().is_some() && width_rems >= LEFT_SHOWN_REMS;
+    // The TreeSize-style directory tree on the left: shown at once when the
+    // window has room, listing disk folders before the first scan finishes.
+    let left_shown = !app.root_path.as_os_str().is_empty()
+        && width_rems >= LEFT_SHOWN_REMS
+        && (app.tree().is_some() || app.remote.is_none());
     let left_rows = if left_shown {
         app.sync_left();
         app.left_rows()
@@ -2215,8 +2217,11 @@ fn left_tree_panel(
 }
 
 fn left_row_selector(row: &LeftRow) -> String {
-    if row.crumbs.is_empty() {
+    if row.depth == 0 {
         return "left-tree-row-root".to_owned();
+    }
+    if row.crumbs.is_empty() {
+        return format!("left-tree-row-live-{}", row.path.display());
     }
     let path = row
         .crumbs
@@ -2235,15 +2240,15 @@ fn left_tree_row(
     row: &LeftRow,
     cx: &Context<'_, Disktree>,
 ) -> Stateful<Div> {
-    let here = app.left_highlight.as_ref() == Some(&row.crumbs);
-    let row_tag = if row.crumbs.is_empty() {
+    let here = app.left_highlight.as_ref() == Some(&row.path);
+    let row_tag = if row.depth == 0 {
         "left-tree-row-root"
     } else if here {
         "left-tree-selected"
     } else {
         "left-tree-row"
     };
-    let chevron_tag = if row.crumbs.is_empty() {
+    let chevron_tag = if row.depth == 0 {
         "left-tree-root-chevron"
     } else if here {
         "left-tree-selected-chevron"
@@ -2252,11 +2257,14 @@ fn left_tree_row(
     };
     let row_id = left_row_selector(row);
     let open_id = format!("{row_id}-open");
-    let toggle_crumbs = row.crumbs.clone();
+    let toggle_path = row.path.clone();
+    let has_children = row.has_children;
+    let nav_path = row.path.clone();
     let nav_crumbs = row.crumbs.clone();
-    let value = match app.options.metric {
-        Metric::Bytes => human_bytes(row.value),
-        Metric::Files => widgets::human_count(row.value),
+    let value = match (row.value, app.options.metric) {
+        (None, _) => "\u{2026}".to_owned(),
+        (Some(bytes), Metric::Bytes) => human_bytes(bytes),
+        (Some(files), Metric::Files) => widgets::human_count(files),
     };
     div()
         .id(ElementId::Name(row_id.clone().into()))
@@ -2280,11 +2288,15 @@ fn left_tree_row(
                 .flex_shrink_0()
                 .w(Rems(1.0))
                 .h(Rems(1.25))
-                .when(row.has_children, |this| {
+                .when(has_children, |this| {
                     this.cursor_pointer()
                         .hover(|style| style.bg(theme.hover_fill()))
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.toggle_left_dir(toggle_crumbs.clone(), cx);
+                            this.toggle_left_dir(
+                                toggle_path.clone(),
+                                has_children,
+                                cx,
+                            );
                         }))
                         .child(
                             div()
@@ -2341,7 +2353,11 @@ fn left_tree_row(
                         .child(value),
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.choose_left_dir(nav_crumbs.clone(), cx);
+                    this.choose_left_row(
+                        nav_crumbs.clone(),
+                        nav_path.clone(),
+                        cx,
+                    );
                     window.focus(&this.focus, cx);
                 })),
         )
