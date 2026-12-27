@@ -86,6 +86,7 @@ pub(super) fn zh(en: &str) -> Option<&'static str> {
             Some("按名称筛选：仅匹配项保留颜色；Enter 只显示匹配项")
         }
         "Folder path" => Some("文件夹路径"),
+        "Folders" | "folder" | "folders" => Some("文件夹"),
         "Forward" => Some("前进"),
         "Free space is not available here" => Some("此处无法获取可用空间"),
         "Go" => Some("前往"),
@@ -345,7 +346,6 @@ pub(super) fn zh(en: &str) -> Option<&'static str> {
         "entries" | "entry" => Some("条目"),
         "esc clears" => Some("Esc 清除"),
         "filter" => Some("筛选"),
-        "folder" | "folders" => Some("文件夹"),
         "give the keyboard back" => Some("把键盘交还"),
         "item" | "items" => Some("项目"),
         "just now" => Some("刚刚"),

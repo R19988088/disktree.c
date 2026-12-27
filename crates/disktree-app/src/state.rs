@@ -1168,6 +1168,28 @@ pub mod discovery_machine {
 }
 
 /// Everything the app knows and everything it can do.
+/// One visible row of the left directory tree.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LeftRow {
+    /// Where the directory sits in the scanned tree.
+    pub crumbs: Vec<usize>,
+    pub name: String,
+    /// Bytes, files or age, whichever the treemap is weighted by.
+    pub value: u64,
+    /// Nesting depth, 0 for the scanned root.
+    pub depth: usize,
+    /// Whether it has subdirectories to expand.
+    pub has_children: bool,
+    pub expanded: bool,
+}
+
+/// Most rows the left tree draws at once, so one enormous expanded folder
+/// cannot stall a frame.
+const LEFT_TREE_ROWS: usize = 3000;
+
+/// Width of the left directory tree in rem.
+pub const LEFT_REMS: f32 = 16.0;
+
 pub struct Disktree {
     /// The directory the tree was scanned from.
     pub root_path: PathBuf,
@@ -1281,6 +1303,17 @@ pub struct Disktree {
     pub insights_all: bool,
     /// Where the side panel's lists are scrolled to, for their scrollbar.
     pub panel_scroll: ScrollHandle,
+    /// Directories expanded in the left directory tree, by crumbs from the
+    /// scanned root. The empty crumbs are the root itself.
+    pub left_expanded: FxHashSet<Vec<usize>>,
+    /// Scroll state of the left directory tree.
+    pub left_scroll: ScrollHandle,
+    /// The tree the expansion set belongs to: scanning root and tree
+    /// identity. A different tree starts with only its root open.
+    left_tree_tag: (PathBuf, usize),
+    /// The directory the left tree last highlighted, so it scrolls to it
+    /// only when the selection moves, not on every frame.
+    pub left_highlight: Option<Vec<usize>>,
     /// What git knows about each checkout that has been selected; `None`
     /// once asked and found not to be one.
     pub git: FxHashMap<PathBuf, Option<GitState>>,
@@ -1504,6 +1537,10 @@ impl Disktree {
             insights: Vec::new(),
             insights_all: false,
             panel_scroll: ScrollHandle::new(),
+            left_expanded: FxHashSet::default(),
+            left_scroll: ScrollHandle::new(),
+            left_tree_tag: (PathBuf::new(), 0),
+            left_highlight: None,
             git: FxHashMap::default(),
             git_pending: FxHashSet::default(),
             device: None,
@@ -3800,6 +3837,121 @@ impl Disktree {
                     session.focus(&target, 4);
                 }
             }
+        }
+        cx.notify();
+    }
+
+    /// The directory the left tree highlights: the selected directory, the
+    /// directory holding a selected file, or the directory on screen.
+    pub fn left_target(&self) -> Vec<usize> {
+        if let Some(selected) = self.selected.as_ref() {
+            if self.node_at(selected).is_some_and(Node::is_dir) {
+                return selected.clone();
+            }
+            let parent = &selected[..selected.len().saturating_sub(1)];
+            if !parent.is_empty()
+                && self.node_at(parent).is_some_and(Node::is_dir)
+            {
+                return parent.to_vec();
+            }
+        }
+        self.crumbs.clone()
+    }
+
+    /// The visible rows of the left directory tree, depth first, with the
+    /// children of each expanded directory in the treemap's own order.
+    pub fn left_rows(&self) -> Vec<LeftRow> {
+        let Some(tree) = self.tree.as_deref() else {
+            return Vec::new();
+        };
+        let root = tree.root();
+        let metric = self.options.metric;
+        let root_open = self.left_expanded.iter().any(Vec::is_empty);
+        let mut rows = vec![LeftRow {
+            crumbs: Vec::new(),
+            name: self.root_path.display().to_string(),
+            value: root.value(metric),
+            depth: 0,
+            has_children: root.child_dirs().next().is_some(),
+            expanded: root_open,
+        }];
+        if root_open {
+            push_left_rows(
+                root,
+                &[],
+                1,
+                metric,
+                &self.left_expanded,
+                &mut rows,
+            );
+        }
+        rows
+    }
+
+    /// Keep the left tree in step with the selection and the directory on
+    /// screen: open the ancestors of the highlighted directory and, when the
+    /// highlight moved, scroll its row into view.
+    pub fn sync_left(&mut self) {
+        let Some(tree) = self.tree.clone() else {
+            self.left_highlight = None;
+            return;
+        };
+        let tag = (self.root_path.clone(), Arc::as_ptr(&tree) as usize);
+        if self.left_tree_tag != tag {
+            self.left_tree_tag = tag;
+            self.left_expanded.clear();
+            self.left_expanded.insert(Vec::new());
+            self.left_highlight = None;
+            self.left_scroll.set_offset(Point::new(px(0.), px(0.)));
+        }
+        let highlight = self.left_target();
+        let moved = self.left_highlight.as_ref() != Some(&highlight);
+        if moved {
+            self.left_highlight = Some(highlight.clone());
+            // Every directory above the highlight must be open for its row
+            // to exist.
+            for depth in 0..highlight.len() {
+                self.left_expanded.insert(highlight[..depth].to_vec());
+            }
+        }
+        let index = moved
+            .then(|| {
+                self.left_rows()
+                    .iter()
+                    .position(|row| row.crumbs == highlight)
+            })
+            .flatten();
+        if let Some(index) = index {
+            self.left_scroll.scroll_to_item(index);
+        }
+    }
+
+    /// A row in the left tree was clicked: the treemap jumps into that
+    /// directory. The left tree then highlights it through `sync_left`.
+    pub fn choose_left_dir(
+        &mut self,
+        crumbs: Vec<usize>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.node_at(&crumbs).is_some_and(Node::is_dir) {
+            self.go_to(crumbs, cx);
+        }
+    }
+
+    /// Open or close a directory in the left tree.
+    pub fn toggle_left_dir(
+        &mut self,
+        crumbs: Vec<usize>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let has_children = self
+            .node_at(&crumbs)
+            .is_some_and(|node| node.child_dirs().next().is_some());
+        if !has_children {
+            return;
+        }
+        if !self.left_expanded.remove(&crumbs) {
+            self.left_expanded.insert(crumbs);
         }
         cx.notify();
     }
@@ -6306,6 +6458,41 @@ const HEADER_REMS: f32 = 1.375;
 
 /// Height of the slim label row a deeper open directory keeps, in rem.
 const HEADER_INNER_REMS: f32 = 1.0;
+
+/// Append the visible subdirectories of `node` to `rows`, largest first,
+/// descending into the expanded ones. Stops at [`LEFT_TREE_ROWS`].
+fn push_left_rows(
+    node: Node<'_>,
+    parent: &[usize],
+    depth: usize,
+    metric: Metric,
+    expanded: &FxHashSet<Vec<usize>>,
+    rows: &mut Vec<LeftRow>,
+) {
+    for (index, child) in node.children().enumerate() {
+        if !child.is_dir() {
+            continue;
+        }
+        if rows.len() >= LEFT_TREE_ROWS {
+            return;
+        }
+        let mut crumbs = parent.to_vec();
+        crumbs.push(index);
+        let has_children = child.child_dirs().next().is_some();
+        let open = expanded.contains(&crumbs);
+        rows.push(LeftRow {
+            crumbs: crumbs.clone(),
+            name: child.name().to_owned(),
+            value: child.value(metric),
+            depth,
+            has_children,
+            expanded: open,
+        });
+        if open && has_children {
+            push_left_rows(child, &crumbs, depth + 1, metric, expanded, rows);
+        }
+    }
+}
 
 /// A trail step's label: the directory's own name, or `/` for the root.
 fn crumb_label(path: &Path, style: PathStyle) -> String {

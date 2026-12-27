@@ -160,6 +160,12 @@ disktree ~/src      # or any directory
 disktree --help     # options: apparent size, follow links, skip hidden, …
 ```
 
+On wide windows the left side shows a TreeSize-style **folder tree** with the
+current directory's full path on top. Click a folder row to send the treemap
+there; its chevron opens or folds its subfolders. Selecting a folder (or a
+file inside one) in the treemap opens the tree's ancestors, highlights the
+folder's row and scrolls it into view, so the two panes follow each other.
+
 On Windows the top bar has a **drive menu** left of the source button: it
 lists the local drive letters with their free space and switches the scan to
 the one picked. The menu at the far right of the top bar switches the

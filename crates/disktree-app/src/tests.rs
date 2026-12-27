@@ -3124,3 +3124,112 @@ fn the_language_menu_opens_moves_and_closes(cx: &mut TestAppContext) {
     press(cx, "escape");
     assert!(read(&view, cx, |app| app.lang_menu.is_none()));
 }
+
+/// The left directory tree mirrors the treemap both ways: a row sends the
+/// treemap into that folder, and a directory tile selected in the treemap
+/// opens its ancestors in the tree and highlights its row.
+#[gpui_kit::test]
+fn left_tree_and_treemap_jump_to_each_other(cx: &mut TestAppContext) {
+    use gpui_kit::{Modifiers, MouseButton};
+
+    cx.update(init_theme);
+    let temp = fixture();
+    let (view, cx) = view_over(temp.path(), cx);
+    cx.simulate_resize(gpui_kit::size(px(1400.), px(900.)));
+    cx.update(|window, _| window.set_rem_size(px(16.)));
+    draw(cx);
+
+    assert!(cx.debug_bounds("left-tree").is_some());
+    assert!(cx.debug_bounds("left-address").is_some());
+    assert!(read(&view, cx, |app| app.left_rows().len()) >= 3);
+    assert!(cx.debug_bounds("left-tree-row-root").is_some());
+
+    let junk = read(&view, cx, |app| {
+        app.tree()
+            .and_then(|tree| {
+                tree.children().position(|child| child.name() == "junk")
+            })
+            .expect("junk")
+    });
+
+    // A tree row sends the treemap into that directory.
+    update(&view, cx, |app, cx| app.choose_left_dir(vec![junk], cx));
+    draw(cx);
+    assert_eq!(read(&view, cx, |app| app.crumbs.clone()), vec![junk]);
+    assert_eq!(
+        read(&view, cx, |app| app.selected.clone()),
+        Some(vec![junk])
+    );
+    assert!(cx.debug_bounds("left-tree-selected").is_some());
+
+    // The nested `deeper` tile selected on the right opens its ancestors in
+    // the tree and highlights its row.
+    let deeper = read(&view, cx, |app| {
+        app.node_at(&[junk])
+            .and_then(|node| {
+                node.children().position(|child| child.name() == "deeper")
+            })
+            .expect("deeper")
+    });
+    let target = vec![junk, deeper];
+    let (centre, clicked) = update(&view, cx, |app, _| {
+        let rect = app.tile_rect(&target).expect("deeper tile");
+        let screen = app.view.project(rect);
+        let origin = app.treemap_origin.get();
+        let (x, y) = (screen.x + screen.w / 2.0, screen.y + screen.h / 2.0);
+        let clicked = app.tile_at(x, y).expect("a tile under the centre");
+        let centre = Point::new(origin.x + px(x), origin.y + px(y));
+        (centre, clicked)
+    });
+    cx.simulate_mouse_down(centre, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(centre, MouseButton::Left, Modifiers::none());
+    draw(cx);
+    assert_eq!(
+        read(&view, cx, |app| app.selected.clone()),
+        Some(clicked.clone())
+    );
+    // A tile nested inside `deeper` highlights the folder that holds it.
+    let expected = read(&view, cx, |app| {
+        if app
+            .node_at(&clicked)
+            .is_some_and(disktree_core::tree::Node::is_dir)
+        {
+            clicked.clone()
+        } else {
+            clicked[..clicked.len() - 1].to_vec()
+        }
+    });
+    assert_eq!(
+        read(&view, cx, |app| app.left_highlight.clone()),
+        Some(expected)
+    );
+    assert!(
+        read(&view, cx, |app| app.left_expanded.contains(&vec![junk])),
+        "the highlighted directory's parent is opened"
+    );
+    assert!(cx.debug_bounds("left-tree-selected").is_some());
+
+    // The root's chevron folds the whole tree; opening it shows the
+    // expanded folders again.
+    let bounds = cx
+        .debug_bounds("left-tree-root-chevron")
+        .expect("root chevron");
+    cx.simulate_click(bounds.center(), Modifiers::none());
+    draw(cx);
+    assert_eq!(read(&view, cx, |app| app.left_rows().len()), 1);
+    assert!(cx.debug_bounds("left-tree-selected").is_none());
+    let bounds = cx
+        .debug_bounds("left-tree-root-chevron")
+        .expect("root chevron");
+    cx.simulate_click(bounds.center(), Modifiers::none());
+    draw(cx);
+    assert!(cx.debug_bounds("left-tree-selected").is_some());
+
+    // The root row clicked on the left sends the treemap back to the scan.
+    let bounds = cx
+        .debug_bounds("left-tree-row-root")
+        .expect("root row label");
+    cx.simulate_click(bounds.center(), Modifiers::none());
+    draw(cx);
+    assert!(read(&view, cx, |app| app.crumbs.is_empty()));
+}

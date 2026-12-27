@@ -29,7 +29,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use crate::appearance;
 use crate::palette;
 use crate::state::{
-    ColorMode, Crumb, Disktree, PANEL_REMS, Screen, panel_width,
+    ColorMode, Crumb, Disktree, LEFT_REMS, LeftRow, PANEL_REMS, Screen,
+    panel_width,
 };
 use crate::treemap_view::{self, Mosaic};
 use crate::ui::{icon, size, space, text};
@@ -1022,6 +1023,15 @@ fn explore(
     if panel && let Some(path) = selection_checkout(app) {
         app.ensure_git(&path, cx);
     }
+    // The TreeSize-style directory tree on the left: shown once the scan
+    // has a tree and the window has room for it beside the mosaic and panel.
+    let left_shown = app.tree().is_some() && width_rems >= LEFT_SHOWN_REMS;
+    let left_rows = if left_shown {
+        app.sync_left();
+        app.left_rows()
+    } else {
+        Vec::new()
+    };
 
     let viewport = if app.tree().is_none() {
         // The first walk of a home directory takes long enough that an
@@ -1080,6 +1090,15 @@ fn explore(
                                 .child(viewport),
                         ),
                 )
+                .when(left_shown, |this| {
+                    this.child(left_tree_panel(
+                        app,
+                        &theme,
+                        window,
+                        cx,
+                        &left_rows,
+                    ))
+                })
                 .children(panel.then(|| side_panel(app, &theme, window, cx))),
         )
         .children((app.is_indexing() && !panel).then(|| {
@@ -1107,6 +1126,10 @@ fn selection_checkout(app: &Disktree) -> Option<std::path::PathBuf> {
 
 /// Width, in rem, below which the side panel gives the mosaic its room.
 const PANEL_SHOWN_REMS: f32 = 52.0;
+
+/// Width, in rem, below which the left directory tree stays hidden so the
+/// mosaic keeps its room.
+const LEFT_SHOWN_REMS: f32 = 76.0;
 
 /// What the panel handle drags. The width itself lives in the app state.
 #[derive(Clone, Copy, Debug)]
@@ -2115,6 +2138,215 @@ fn language_picker(
 
 /// Where you are, as a clickable trail, and what the colours mean, on one
 /// row over the mosaic.
+/// The left pane: a TreeSize-style directory tree with the full path of the
+/// directory on screen above it. Clicking a row sends the treemap there;
+/// selecting a directory in the treemap opens its ancestors here, highlights
+/// its row and scrolls it into view (`Disktree::sync_left`).
+fn left_tree_panel(
+    app: &Disktree,
+    theme: &Theme,
+    window: &Window,
+    cx: &Context<'_, Disktree>,
+    rows: &[LeftRow],
+) -> Stateful<Div> {
+    let path = app.current_path().display().to_string();
+    div()
+        .id("left-tree")
+        .debug_selector(|| "left-tree".into())
+        .relative()
+        .flex()
+        .flex_col()
+        .w(Rems(LEFT_REMS))
+        .flex_shrink_0()
+        .min_h_0()
+        .border_r_1()
+        .border_color(theme.divider())
+        .bg(theme.surface)
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(space::XXS)
+                .px(space::SM)
+                .py(space::SM)
+                .border_b_1()
+                .border_color(theme.divider())
+                .child(widgets::eyebrow(crate::i18n::t("Folders"), cx))
+                .child(
+                    div()
+                        .id("left-address")
+                        .debug_selector(|| "left-address".into())
+                        .text_size(text::CAPTION)
+                        .text_color(theme.secondary)
+                        .truncate()
+                        .child(path),
+                ),
+        )
+        .child(
+            div()
+                .relative()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .child(
+                    div()
+                        .id("left-tree-rows")
+                        .debug_selector(|| "left-tree-rows".into())
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .track_scroll(&app.left_scroll)
+                        .children(
+                            rows.iter()
+                                .map(|row| left_tree_row(app, theme, row, cx)),
+                        ),
+                )
+                .child(gpui_omarchy::scrollbar(
+                    "left-tree-scroll",
+                    gpui_kit::base::ScrollbarAxis::Vertical,
+                    &app.left_scroll,
+                    window,
+                    cx,
+                )),
+        )
+}
+
+fn left_row_selector(row: &LeftRow) -> String {
+    if row.crumbs.is_empty() {
+        return "left-tree-row-root".to_owned();
+    }
+    let path = row
+        .crumbs
+        .iter()
+        .map(usize::to_string)
+        .collect::<Vec<_>>()
+        .join("-");
+    format!("left-tree-row-{path}")
+}
+
+/// One directory row: chevron cell, folder icon, name and value, indented by
+/// depth. The chevron only folds the tree; the rest of the row jumps there.
+fn left_tree_row(
+    app: &Disktree,
+    theme: &Theme,
+    row: &LeftRow,
+    cx: &Context<'_, Disktree>,
+) -> Stateful<Div> {
+    let here = app.left_highlight.as_ref() == Some(&row.crumbs);
+    let row_tag = if row.crumbs.is_empty() {
+        "left-tree-row-root"
+    } else if here {
+        "left-tree-selected"
+    } else {
+        "left-tree-row"
+    };
+    let chevron_tag = if row.crumbs.is_empty() {
+        "left-tree-root-chevron"
+    } else if here {
+        "left-tree-selected-chevron"
+    } else {
+        "left-tree-chevron"
+    };
+    let row_id = left_row_selector(row);
+    let open_id = format!("{row_id}-open");
+    let toggle_crumbs = row.crumbs.clone();
+    let nav_crumbs = row.crumbs.clone();
+    let value = match app.options.metric {
+        Metric::Bytes => human_bytes(row.value),
+        Metric::Files => widgets::human_count(row.value),
+    };
+    div()
+        .id(ElementId::Name(row_id.clone().into()))
+        .debug_selector(move || row_tag.into())
+        .flex()
+        .flex_row()
+        .items_center()
+        .flex_shrink_0()
+        .w_full()
+        .pr(space::SM)
+        .py(space::XXS)
+        .when(here, |this| this.bg(theme.hover_fill()))
+        .child(div().flex_shrink_0().w(Rems(row.depth as f32 * 0.9)))
+        .child(
+            div()
+                .id(ElementId::Name(format!("{row_id}-chevron").into()))
+                .debug_selector(move || chevron_tag.into())
+                .flex()
+                .items_center()
+                .justify_center()
+                .flex_shrink_0()
+                .w(Rems(1.0))
+                .h(Rems(1.25))
+                .when(row.has_children, |this| {
+                    this.cursor_pointer()
+                        .hover(|style| style.bg(theme.hover_fill()))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.toggle_left_dir(toggle_crumbs.clone(), cx);
+                        }))
+                        .child(
+                            div()
+                                .text_size(text::CAPTION)
+                                .text_color(theme.secondary)
+                                .child(if row.expanded {
+                                    "\u{25be}"
+                                } else {
+                                    "\u{25b8}"
+                                }),
+                        )
+                }),
+        )
+        .child(
+            div()
+                .id(ElementId::Name(open_id.into()))
+                .flex()
+                .flex_row()
+                .items_center()
+                .flex_1()
+                .min_w_0()
+                .gap(space::XS)
+                .cursor_pointer()
+                .child(
+                    gpui_omarchy::icon(gpui_omarchy::IconName::FolderOpen)
+                        .size(icon::SM)
+                        .flex_shrink_0()
+                        .text_color(if here {
+                            crate::palette::highlight(theme)
+                        } else {
+                            theme.secondary
+                        }),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(text::BODY)
+                        .text_color(if here {
+                            theme.bright
+                        } else {
+                            theme.foreground
+                        })
+                        .when(here, |this| this.font_weight(FontWeight::BOLD))
+                        .child(row.name.clone()),
+                )
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .text_size(text::CAPTION)
+                        .text_color(theme.secondary)
+                        .whitespace_nowrap()
+                        .child(value),
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.choose_left_dir(nav_crumbs.clone(), cx);
+                    window.focus(&this.focus, cx);
+                })),
+        )
+}
+
 fn trail_and_legend(
     app: &Disktree,
     theme: &Theme,
