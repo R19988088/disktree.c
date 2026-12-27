@@ -1072,6 +1072,15 @@ fn explore(
                         cx.notify();
                     },
                 ))
+                .when(left_shown, |this| {
+                    this.child(left_tree_panel(
+                        app,
+                        &theme,
+                        window,
+                        cx,
+                        &left_rows,
+                    ))
+                })
                 .child(
                     div()
                         .flex()
@@ -1090,15 +1099,6 @@ fn explore(
                                 .child(viewport),
                         ),
                 )
-                .when(left_shown, |this| {
-                    this.child(left_tree_panel(
-                        app,
-                        &theme,
-                        window,
-                        cx,
-                        &left_rows,
-                    ))
-                })
                 .children(panel.then(|| side_panel(app, &theme, window, cx))),
         )
         .children((app.is_indexing() && !panel).then(|| {

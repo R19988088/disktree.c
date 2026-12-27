@@ -3139,7 +3139,10 @@ fn left_tree_and_treemap_jump_to_each_other(cx: &mut TestAppContext) {
     cx.update(|window, _| window.set_rem_size(px(16.)));
     draw(cx);
 
-    assert!(cx.debug_bounds("left-tree").is_some());
+    let tree_bounds = cx.debug_bounds("left-tree").expect("left tree");
+    // It sits at the window's left edge, left of the treemap.
+    assert!(tree_bounds.origin.x.as_f32() < 1.0);
+    assert!(tree_bounds.size.width.as_f32() <= 320.0);
     assert!(cx.debug_bounds("left-address").is_some());
     assert!(read(&view, cx, |app| app.left_rows().len()) >= 3);
     assert!(cx.debug_bounds("left-tree-row-root").is_some());
