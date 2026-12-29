@@ -1,4 +1,6 @@
 //! Bounded, non-actionable overview; never a replacement filesystem tree.
+use std::path::{Path, PathBuf};
+
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 
@@ -6,6 +8,15 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Entry {
     pub name: String,
+    pub bytes: u64,
+    pub files: u64,
+}
+
+/// Accumulated live totals for one directory, keyed relative to the scan
+/// root. Every directory tally is added to all its ancestors, so values grow
+/// monotonically while the walk runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FolderTotal {
     pub bytes: u64,
     pub files: u64,
 }
@@ -22,7 +33,8 @@ pub struct Preview {
 pub struct Builder {
     index: FxHashMap<String, usize>,
     entries: Vec<Entry>,
-    directory: Option<std::path::PathBuf>,
+    directory: Option<PathBuf>,
+    folders: FxHashMap<PathBuf, FolderTotal>,
 }
 
 impl Builder {
@@ -53,7 +65,29 @@ impl Builder {
         entry.files = entry.files.saturating_add(files);
     }
 
-    pub fn directory(&mut self, path: &std::path::Path) {
+    /// Add one directory's measured contribution to its live total and every
+    /// ancestor's live total, so the left tree can update without waiting
+    /// for the completed tree.
+    pub fn add_folder(&mut self, relative: &Path, bytes: u64, files: u64) {
+        for ancestor in relative.ancestors() {
+            if let Some(total) = self.folders.get_mut(ancestor) {
+                total.bytes = total.bytes.saturating_add(bytes);
+                total.files = total.files.saturating_add(files);
+            } else {
+                self.folders.insert(
+                    ancestor.to_path_buf(),
+                    FolderTotal { bytes, files },
+                );
+            }
+        }
+    }
+
+    #[must_use]
+    pub fn folder_total(&self, relative: &Path) -> Option<FolderTotal> {
+        self.folders.get(relative).copied()
+    }
+
+    pub fn directory(&mut self, path: &Path) {
         path.clone_into(self.directory.get_or_insert_default());
     }
 
@@ -69,6 +103,36 @@ impl Builder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn folder_totals_accumulate_up_the_ancestor_chain() {
+        let mut builder = Builder::default();
+        builder.add_folder(Path::new("junk/deeper"), 100, 1);
+        builder.add_folder(Path::new("junk"), 200, 2);
+        builder.add_folder(Path::new(""), 5, 1);
+        assert_eq!(
+            builder.folder_total(Path::new("")),
+            Some(FolderTotal {
+                bytes: 305,
+                files: 4
+            })
+        );
+        assert_eq!(
+            builder.folder_total(Path::new("junk")),
+            Some(FolderTotal {
+                bytes: 300,
+                files: 3
+            })
+        );
+        assert_eq!(
+            builder.folder_total(Path::new("junk/deeper")),
+            Some(FolderTotal {
+                bytes: 100,
+                files: 1
+            })
+        );
+        assert_eq!(builder.folder_total(Path::new("keep")), None);
+    }
 
     #[test]
     fn bounded_buckets_preserve_all_weight_and_arrival_order() {

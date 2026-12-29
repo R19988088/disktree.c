@@ -1030,9 +1030,9 @@ fn explore(
         && (app.tree().is_some() || app.remote.is_none());
     let left_rows = if left_shown {
         app.sync_left();
-        app.left_rows()
+        Some(app.left_rows_shared())
     } else {
-        Vec::new()
+        None
     };
 
     let viewport = if app.tree().is_none() {
@@ -1080,7 +1080,7 @@ fn explore(
                         &theme,
                         window,
                         cx,
-                        &left_rows,
+                        left_rows.clone(),
                     ))
                 })
                 .child(
@@ -2148,9 +2148,35 @@ fn left_tree_panel(
     theme: &Theme,
     window: &Window,
     cx: &Context<'_, Disktree>,
-    rows: &[LeftRow],
+    rows: Option<std::rc::Rc<Vec<LeftRow>>>,
 ) -> Stateful<Div> {
     let path = app.current_path().display().to_string();
+    let rows = rows.unwrap_or_default();
+    let item_sizes =
+        std::rc::Rc::new(vec![
+            gpui_kit::size(px(0.), px(app.rem * 1.5));
+            rows.len()
+        ]);
+    let row_theme = theme.clone();
+    let row_view = cx.entity();
+    let virtual_rows = gpui_kit::base::v_virtual_list(
+        row_view,
+        "left-tree-list",
+        item_sizes,
+        move |this, range, _window, cx| {
+            this.left_rendered_range = range.clone();
+            range
+                .filter_map(|index| {
+                    rows.get(index)
+                        .map(|row| left_tree_row(this, &row_theme, row, cx))
+                })
+                .collect()
+        },
+    )
+    .track_scroll(&app.left_scroll)
+    .flex_1()
+    .min_h_0()
+    .w_full();
     div()
         .id("left-tree")
         .debug_selector(|| "left-tree".into())
@@ -2198,12 +2224,7 @@ fn left_tree_panel(
                         .flex_col()
                         .flex_1()
                         .min_h_0()
-                        .overflow_y_scroll()
-                        .track_scroll(&app.left_scroll)
-                        .children(
-                            rows.iter()
-                                .map(|row| left_tree_row(app, theme, row, cx)),
-                        ),
+                        .child(virtual_rows),
                 )
                 .child(gpui_omarchy::scrollbar(
                     "left-tree-scroll",

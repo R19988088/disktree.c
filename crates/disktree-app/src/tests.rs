@@ -3260,9 +3260,20 @@ fn left_tree_shows_folders_before_the_scan_finishes(cx: &mut TestAppContext) {
         .iter()
         .find(|row| row.name == "junk")
         .expect("disk folders are listed at once");
-    assert_eq!(junk.value, None);
+    assert_eq!(junk.value, Some(0));
     assert!(junk.has_children);
     assert!(rows.iter().any(|row| row.name == "keep"));
+
+    // Repainting does not rebuild or clone the row vector while nothing
+    // structural changed.
+    let first_ptr = read(&view, cx, |app| {
+        std::rc::Rc::as_ptr(&app.left_rows_shared()) as usize
+    });
+    draw(cx);
+    let second_ptr = read(&view, cx, |app| {
+        std::rc::Rc::as_ptr(&app.left_rows_shared()) as usize
+    });
+    assert_eq!(first_ptr, second_ptr);
 
     // Clicking a folder before the scan has a tree must not turn the tree
     // into an "open folder" action or restart the scan on that folder.
@@ -3278,7 +3289,7 @@ fn left_tree_shows_folders_before_the_scan_finishes(cx: &mut TestAppContext) {
             .into_iter()
             .find(|row| row.name == "junk")
             .map(|row| row.value),
-        Some(None)
+        Some(Some(0))
     );
 
     // The live root folds and opens like the scanned one.
@@ -3294,4 +3305,108 @@ fn left_tree_shows_folders_before_the_scan_finishes(cx: &mut TestAppContext) {
     cx.simulate_click(bounds.center(), Modifiers::none());
     draw(cx);
     assert!(read(&view, cx, |app| app.left_rows().len()) >= 3);
+}
+
+/// While the first scan runs, the left tree's sizes and file counts grow
+/// with the scanner's tally instead of showing placeholder dots.
+#[gpui_kit::test]
+fn left_tree_sizes_follow_a_running_scan(cx: &mut TestAppContext) {
+    cx.update(init_theme);
+    let temp = fixture();
+    let (view, cx) = view_over(temp.path(), cx);
+    cx.simulate_resize(gpui_kit::size(px(1400.), px(900.)));
+    cx.update(|window, _| window.set_rem_size(px(16.)));
+    update(&view, cx, |app, _| {
+        app.tree = None;
+        app.crumbs.clear();
+        app.selected = None;
+    });
+
+    let handle =
+        disktree_core::scan::ScanHandle::spawn(temp.path().into(), options());
+    let mut finished = false;
+    for _ in 0..800 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        finished = handle.progress.snapshot().finished;
+        if finished {
+            break;
+        }
+    }
+    assert!(finished, "the fixture scan finished");
+    update(&view, cx, |app, _| {
+        app.active_scan = Some(ActiveScan::Local {
+            handle,
+            intent: ScanIntent::Initial,
+        });
+    });
+    draw(cx);
+
+    let rows = read(&view, cx, Disktree::left_rows);
+    let value = |name: &str| {
+        rows.iter()
+            .find(|row| row.name == name)
+            .and_then(|row| row.value)
+    };
+    assert_eq!(value("junk"), Some(300_000));
+    assert_eq!(value("keep"), Some(1_000));
+    let root_name = temp.path().display().to_string();
+    assert_eq!(value(&root_name), Some(601_000));
+
+    // Expanding keeps the measured size on the nested folder too.
+    let junk_path = rows
+        .iter()
+        .find(|row| row.name == "junk")
+        .expect("junk row")
+        .path
+        .clone();
+    update(&view, cx, |app, cx| {
+        app.toggle_left_dir(junk_path, true, cx);
+    });
+    draw(cx);
+    let rows = read(&view, cx, Disktree::left_rows);
+    let deeper = rows
+        .iter()
+        .find(|row| row.name == "deeper")
+        .expect("expanded nested folder");
+    assert_eq!(deeper.value, Some(100_000));
+}
+
+/// The visible left rows are the first slice of the list; rows far below
+/// the viewport are not built until scrolled to.
+#[gpui_kit::test]
+fn left_tree_only_builds_visible_rows(cx: &mut TestAppContext) {
+    cx.update(init_theme);
+    let temp = tempfile::TempDir::new().expect("tempdir");
+    for index in 0..120 {
+        std::fs::create_dir(temp.path().join(format!("dir-{index:03}")))
+            .expect("mkdir");
+    }
+    let (view, cx) = view_over(temp.path(), cx);
+    cx.simulate_resize(gpui_kit::size(px(1400.), px(600.)));
+    cx.update(|window, _| window.set_rem_size(px(16.)));
+    update(&view, cx, |app, _| {
+        app.tree = None;
+        app.crumbs.clear();
+        app.selected = None;
+    });
+    draw(cx);
+
+    assert_eq!(read(&view, cx, |app| app.left_rows().len()), 121);
+    // Far rows below the viewport are not built at all by the virtual list.
+    let rendered = read(&view, cx, |app| app.left_rendered_range.clone());
+    assert_eq!(rendered.start, 0);
+    assert!(
+        rendered.end < 121,
+        "only the visible slice is rendered: {rendered:?}"
+    );
+    let ptr = read(&view, cx, |app| {
+        std::rc::Rc::as_ptr(&app.left_rows_shared()) as usize
+    });
+    draw(cx);
+    assert_eq!(
+        read(&view, cx, |app| {
+            std::rc::Rc::as_ptr(&app.left_rows_shared()) as usize
+        }),
+        ptr
+    );
 }

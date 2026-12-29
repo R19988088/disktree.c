@@ -1312,18 +1312,24 @@ pub struct Disktree {
     /// tree replaces the disk listing.
     pub left_expanded: FxHashSet<PathBuf>,
     /// Scroll state of the left directory tree.
-    pub left_scroll: ScrollHandle,
+    pub left_scroll: gpui_kit::base::VirtualListScrollHandle,
     /// The scanning root the expansion set belongs to.
     left_tree_root: Option<PathBuf>,
     /// The directory the left tree last highlighted, so it scrolls to it
     /// only when the selection moves, not on every frame.
     pub left_highlight: Option<PathBuf>,
-    /// Rows as last built by `sync_left`, for drawing.
-    left_rows_cache: Vec<LeftRow>,
-    /// Live disk rows while no scanned tree exists, with the revision of
-    /// the expansion set they were built for.
-    left_live_cache: Option<(u64, Vec<LeftRow>)>,
+    /// Rows as last built by `sync_left`, shared with the virtual list so a
+    /// frame never clones the row vector.
+    left_rows_cache: Rc<Vec<LeftRow>>,
+    /// Revision of the expansion set / live tree structure. Bumped whenever
+    /// the rows themselves (not just their live sizes) need rebuilding.
     left_live_rev: u64,
+    /// The structure revision and scanned-tree identity the cached rows were
+    /// built for. Live value updates do not change either.
+    left_rows_rev: u64,
+    left_rows_tree_ptr: Option<usize>,
+    /// The slice of left rows the virtual list actually rendered last frame.
+    pub left_rendered_range: std::ops::Range<usize>,
     /// What git knows about each checkout that has been selected; `None`
     /// once asked and found not to be one.
     pub git: FxHashMap<PathBuf, Option<GitState>>,
@@ -1548,12 +1554,14 @@ impl Disktree {
             insights_all: false,
             panel_scroll: ScrollHandle::new(),
             left_expanded: FxHashSet::default(),
-            left_scroll: ScrollHandle::new(),
+            left_scroll: gpui_kit::base::VirtualListScrollHandle::new(),
             left_tree_root: None,
             left_highlight: None,
-            left_rows_cache: Vec::new(),
-            left_live_cache: None,
+            left_rows_cache: Rc::new(Vec::new()),
             left_live_rev: 0,
+            left_rows_rev: 0,
+            left_rows_tree_ptr: None,
+            left_rendered_range: 0..0,
             git: FxHashMap::default(),
             git_pending: FxHashSet::default(),
             device: None,
@@ -2673,7 +2681,6 @@ impl Disktree {
         }
         discard(self.tree.take());
         // The live disk listing of the left tree is rebuilt for this scan.
-        self.left_live_cache = None;
         self.left_live_rev += 1;
         self.clear_pending_arena();
         self.freshness = None;
@@ -3877,11 +3884,18 @@ impl Disktree {
     /// scan has a tree the children come from it in the treemap's order;
     /// before that they come straight from the disk, so the tree is on
     /// screen from the first frame instead of waiting for the scan.
+    #[cfg(test)]
     pub fn left_rows(&self) -> Vec<LeftRow> {
-        self.left_rows_cache.clone()
+        self.left_rows_cache.as_ref().clone()
     }
 
-    fn build_left_rows(&mut self) -> Vec<LeftRow> {
+    /// The shared row vector, for the virtual list: cloning the handle
+    /// instead of every row keeps a four-times-a-second repaint cheap.
+    pub fn left_rows_shared(&self) -> Rc<Vec<LeftRow>> {
+        Rc::clone(&self.left_rows_cache)
+    }
+
+    fn build_left_rows(&self) -> Vec<LeftRow> {
         let root = self.root_path.clone();
         if root.as_os_str().is_empty() {
             return Vec::new();
@@ -3915,17 +3929,12 @@ impl Disktree {
         if self.remote.is_some() {
             return Vec::new();
         }
-        if let Some((revision, rows)) = &self.left_live_cache
-            && *revision == self.left_live_rev
-        {
-            return rows.clone();
-        }
         let dirs = live_dirs(&root, self.options.include_hidden);
         let mut rows = vec![LeftRow {
             crumbs: Vec::new(),
             path: root.clone(),
             name: root.display().to_string(),
-            value: None,
+            value: Some(0),
             depth: 0,
             has_children: !dirs.is_empty(),
             expanded: root_open,
@@ -3939,17 +3948,54 @@ impl Disktree {
                 &mut rows,
             );
         }
-        self.left_live_cache = Some((self.left_live_rev, rows.clone()));
         rows
+    }
+
+    /// While the first scan runs, feed the live folder totals into the
+    /// already-built live rows without re-reading the directory structure.
+    fn refresh_live_left_values(&mut self) {
+        let totals = match &self.active_scan {
+            Some(ActiveScan::Local { handle, .. }) => {
+                let root = &self.root_path;
+                let paths: Vec<&Path> = self
+                    .left_rows_cache
+                    .iter()
+                    .map(|row| {
+                        row.path
+                            .strip_prefix(root)
+                            .unwrap_or_else(|_| Path::new(""))
+                    })
+                    .collect();
+                Some(handle.progress.folder_totals(&paths))
+            }
+            Some(ActiveScan::Remote { .. }) | None => None,
+        };
+        let Some(totals) = totals else {
+            return;
+        };
+        let metric = self.options.metric;
+        let rows = Rc::make_mut(&mut self.left_rows_cache);
+        for (row, total) in rows.iter_mut().zip(totals) {
+            let (bytes, files) = total.unwrap_or_default();
+            row.value = Some(match metric {
+                Metric::Bytes => bytes,
+                Metric::Files => files,
+            });
+        }
     }
 
     /// Keep the left tree in step with the selection and the directory on
     /// screen: open the ancestors of the highlighted directory and, when the
-    /// highlight moved, scroll its row into view.
+    /// highlight moved, scroll its row into view. Rows only rebuild when the
+    /// structure or the scanned tree changed; live scan sizes update in
+    /// place every poll tick.
     pub fn sync_left(&mut self) {
         let root = self.root_path.clone();
         if root.as_os_str().is_empty() {
-            self.left_rows_cache.clear();
+            if !self.left_rows_cache.is_empty() {
+                self.left_rows_cache = Rc::new(Vec::new());
+                self.left_rows_tree_ptr = None;
+            }
             return;
         }
         if self.left_tree_root.as_ref() != Some(&root) {
@@ -3977,14 +4023,26 @@ impl Disktree {
             self.left_expanded.insert(root);
             self.left_live_rev += 1;
         }
-        self.left_rows_cache = self.build_left_rows();
+        let tree_ptr =
+            self.tree.as_ref().map(|tree| Arc::as_ptr(tree) as usize);
+        if self.left_rows_tree_ptr != tree_ptr
+            || self.left_rows_rev != self.left_live_rev
+        {
+            self.left_rows_tree_ptr = tree_ptr;
+            self.left_rows_rev = self.left_live_rev;
+            self.left_rows_cache = Rc::new(self.build_left_rows());
+        }
+        if tree_ptr.is_none() {
+            self.refresh_live_left_values();
+        }
         if moved {
             let index = self
                 .left_rows_cache
                 .iter()
                 .position(|row| row.path == highlight);
             if let Some(index) = index {
-                self.left_scroll.scroll_to_item(index);
+                self.left_scroll
+                    .scroll_to_item(index, gpui_kit::ScrollStrategy::Nearest);
             }
         }
     }
@@ -6645,7 +6703,7 @@ fn push_live_rows(
             crumbs: Vec::new(),
             path: path.clone(),
             name: name.clone(),
-            value: None,
+            value: Some(0),
             depth,
             has_children,
             expanded: open,

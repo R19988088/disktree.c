@@ -154,6 +154,16 @@ impl ScanProgress {
         lock(&self.preview).snapshot()
     }
 
+    /// Live totals for directories relative to the scan root, without
+    /// cloning the whole folder map.
+    pub fn folder_totals(&self, relative: &[&Path]) -> Vec<Option<(u64, u64)>> {
+        let preview = lock(&self.preview);
+        relative
+            .iter()
+            .map(|path| preview.folder_total(path).map(|t| (t.bytes, t.files)))
+            .collect()
+    }
+
     fn preview_add(&self, path: &Path, bytes: u64, files: u64) {
         let Some(root) = self.preview_root.get() else {
             return;
@@ -167,6 +177,7 @@ impl ScanProgress {
             .map(|part| part.as_os_str().to_string_lossy());
         let mut preview = lock(&self.preview);
         preview.add(name.as_deref(), bytes, files);
+        preview.add_folder(below, bytes, files);
         preview.directory(path);
     }
 
@@ -290,6 +301,7 @@ impl ScanHandle {
                 let bytes = if apparent { app } else { alloc };
                 let mut builder = lock(&preview_hook);
                 builder.add(name.as_deref(), bytes, files);
+                builder.add_folder(below, bytes, files);
                 builder.directory(dir);
             });
         let session = scanner.open_with_tally(
