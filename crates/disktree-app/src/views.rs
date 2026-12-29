@@ -2258,7 +2258,7 @@ fn left_tree_row(
     let open_id = format!("{row_id}-open");
     let toggle_path = row.path.clone();
     let has_children = row.has_children;
-    let nav_path = row.path.clone();
+    let navigable = app.node_at(&row.crumbs).is_some_and(Node::is_dir);
     let nav_crumbs = row.crumbs.clone();
     let value = match (row.value, app.options.metric) {
         (None, _) => "\u{2026}".to_owned(),
@@ -2318,7 +2318,7 @@ fn left_tree_row(
                 .flex_1()
                 .min_w_0()
                 .gap(space::XS)
-                .cursor_pointer()
+                .when(navigable, gpui_kit::Styled::cursor_pointer)
                 .child(
                     gpui_omarchy::icon(gpui_omarchy::IconName::FolderOpen)
                         .size(icon::SM)
@@ -2351,14 +2351,12 @@ fn left_tree_row(
                         .whitespace_nowrap()
                         .child(value),
                 )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.choose_left_row(
-                        nav_crumbs.clone(),
-                        nav_path.clone(),
-                        cx,
-                    );
-                    window.focus(&this.focus, cx);
-                })),
+                .when(navigable, |this| {
+                    this.on_click(cx.listener(move |this, _, window, cx| {
+                        this.choose_left_row(nav_crumbs.clone(), cx);
+                        window.focus(&this.focus, cx);
+                    }))
+                }),
         )
 }
 

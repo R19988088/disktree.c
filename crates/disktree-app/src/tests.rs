@@ -3264,6 +3264,23 @@ fn left_tree_shows_folders_before_the_scan_finishes(cx: &mut TestAppContext) {
     assert!(junk.has_children);
     assert!(rows.iter().any(|row| row.name == "keep"));
 
+    // Clicking a folder before the scan has a tree must not turn the tree
+    // into an "open folder" action or restart the scan on that folder.
+    let root_before = read(&view, cx, |app| app.root_path.clone());
+    let crumbs = junk.crumbs.clone();
+    update(&view, cx, |app, cx| app.choose_left_row(crumbs, cx));
+    draw(cx);
+    assert_eq!(read(&view, cx, |app| app.root_path.clone()), root_before);
+    assert!(read(&view, cx, |app| app.crumbs.is_empty()));
+    assert!(read(&view, cx, |app| app.tree.is_none()));
+    assert_eq!(
+        read(&view, cx, Disktree::left_rows)
+            .into_iter()
+            .find(|row| row.name == "junk")
+            .map(|row| row.value),
+        Some(None)
+    );
+
     // The live root folds and opens like the scanned one.
     let bounds = cx
         .debug_bounds("left-tree-root-chevron")

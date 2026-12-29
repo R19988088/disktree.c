@@ -3990,20 +3990,18 @@ impl Disktree {
     }
 
     /// A row in the left tree was clicked: the treemap jumps into that
-    /// directory. While the first scan is still running there is no scanned
-    /// tree to jump within, so the scan starts at the folder picked instead.
+    /// directory within the scanned tree. Before the scan has a tree there
+    /// is nothing to navigate, and the tree must never restart the scan on
+    /// that folder, so the click does nothing.
     pub fn choose_left_row(
         &mut self,
         crumbs: Vec<usize>,
-        path: PathBuf,
         cx: &mut Context<'_, Self>,
     ) {
         if self.tree.is_some()
             && self.node_at(&crumbs).is_some_and(Node::is_dir)
         {
             self.go_to(crumbs, cx);
-        } else if self.remote.is_none() && path.is_dir() {
-            self.set_root(path, cx);
         }
     }
 
@@ -4014,10 +4012,9 @@ impl Disktree {
         crumbs: Vec<usize>,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(path) = self.path_at(&crumbs) else {
-            return;
-        };
-        self.choose_left_row(crumbs, path, cx);
+        if self.path_at(&crumbs).is_some() {
+            self.choose_left_row(crumbs, cx);
+        }
     }
 
     /// Open or close a directory in the left tree.
